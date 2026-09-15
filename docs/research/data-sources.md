@@ -437,6 +437,35 @@ exactly the case the screen exists to catch.
   Subpart F). It was $750,000 previously.** Any historical comparison must apply the threshold in
   effect for that fiscal year, not today's.
 
+### Verified against the live API, 2026-09-15
+
+Found while building `precedent`, which has since been retired (D-010). None of these is in the
+FAC data dictionary, and each produces a wrong answer silently rather than an error, so they are
+kept here where the next thing to query FAC will find them.
+
+- **The boolean columns are not booleans.** The dictionary types `is_direct`,
+  `is_passthrough_award`, `is_major` and `is_loan` as boolean. The API returns the strings `"Y"`
+  and `"N"` — both truthy in Python and JavaScript, so reading one straight marks every row
+  direct.
+- **Filter them with `eq.N` / `eq.Y`, never `is.false` / `is.true`.** Those columns are text in
+  FAC's schema and PostgREST rejects an IS predicate against text outright: HTTP 400,
+  `argument of IS FALSE must be type boolean, not type text`.
+- **`auditee_uei` holds the literal string `GSA_MIGRATION`** on records carried over from the
+  legacy Census collection — 36,989 of 36,991 audits in 2016. Treated as a value it joins tens of
+  thousands of unrelated organizations to one another. Read it as null.
+- **PostgREST guarantees no ordering.** A `limit`/`offset` loop without an explicit `order` skips
+  some rows and repeats others with no error to notice. Order by something total, such as
+  `report_id.asc,award_reference.asc`.
+- **There is no Assistance Listing column.** It is `federal_agency_prefix` plus
+  `federal_award_extension`, filtered separately and joined with a dot only for display.
+- **`is_direct = false` and `is_passthrough_award = true` are opposite ends of one pipe.** The
+  first means the auditee *received* money through somebody, named on a `/passthrough` row for the
+  same `(report_id, award_reference)`; the second means it *passed money down*. A SEFA line with
+  `is_direct = false` and no matching passthrough row is a reporting gap in that filing — count it,
+  do not attribute it.
+- **Coverage begins at audit year 2016.** Earlier single audits are in the legacy Census extracts,
+  which this API does not serve.
+
 ---
 
 ## 5. The single-audit screen — what it actually measures
