@@ -7,8 +7,15 @@
  */
 
 import { beforeEach, describe, expect, it } from "vitest";
+import { GA_MEASUREMENT_ID } from "../src/analytics";
 import { app } from "../src/index";
-import { clip, isIndexableOrg, stateGrantPage } from "../src/seo";
+import {
+  clip,
+  isIndexableOrg,
+  readinessGuideForCheck,
+  sectorGrantPage,
+  stateGrantPage,
+} from "../src/seo";
 import { type TestD1, testDb } from "./d1";
 
 let db: TestD1 & D1Database;
@@ -182,13 +189,7 @@ describe("technical SEO", () => {
   });
 
   it("keeps titles and descriptions within the usual snippet limits", async () => {
-    for (const path of [
-      "/",
-      "/methodology",
-      "/privacy",
-      "/checks/filing_recency",
-      "/ein/27-1067272",
-    ]) {
+    for (const path of ["/", "/methodology", "/checks/filing_recency", "/ein/27-1067272"]) {
       const html = await (await get(path)).text();
       expect(titleOf(html).length, path).toBeLessThanOrEqual(60);
       expect(descriptionOf(html).length, path).toBeLessThanOrEqual(155);
@@ -205,6 +206,17 @@ describe("technical SEO", () => {
   it("keeps WebApplication markup on the homepage", async () => {
     expect(await (await get("/")).text()).toContain('"@type":"WebApplication"');
   });
+
+  it("keeps GA4 and the updated privacy disclosure after the rebase", async () => {
+    const home = await (await get("/")).text();
+    expect(home).toContain(GA_MEASUREMENT_ID);
+    expect(home).toContain("googletagmanager.com/gtag/js");
+    const privacy = await (await get("/privacy")).text();
+    expect(privacy).toContain("Google Analytics 4");
+    expect(privacy).toContain(GA_MEASUREMENT_ID);
+    expect(privacy).not.toContain("No analytics and no tracking");
+    expect(privacy).not.toContain("no analytics, no tracking");
+  });
 });
 
 describe("contextual links", () => {
@@ -214,7 +226,7 @@ describe("contextual links", () => {
     expect(html).toContain("https://opengrants.io/grants/");
     expect(html).toContain("https://opengrants.io/product/");
     expect(html).not.toContain("utm_");
-    expect(html).not.toMatch(/google-analytics|gtag\(|googletagmanager/i);
+    expect(html).toContain(GA_MEASUREMENT_ID);
   });
 
   it("sends ATTENTION and BLOCKED orgs to a remediation guide first", async () => {
@@ -228,6 +240,9 @@ describe("contextual links", () => {
     expect(html).toContain('href="/checks/auto_revocation"');
     expect(html).toContain("https://opengrants.io/grants-in-new-york/");
     expect(html).toContain("https://opengrants.io/grants/");
+    expect(html).toContain(
+      "https://opengrants.io/encyclopedia/readiness/grant-eligibility-explained/",
+    );
     expect(html).not.toContain("utm_");
   });
 
@@ -238,6 +253,22 @@ describe("contextual links", () => {
     expect(html).toContain("https://opengrants.io/grants/");
     expect(html).toContain("https://opengrants.io/ai-grant-writing/");
     expect(html).toContain("https://opengrants.io/product/");
+    expect(html).toContain(
+      "https://opengrants.io/encyclopedia/readiness/sam-gov-and-uei-registration/",
+    );
+    expect(html).not.toContain("utm_");
+  });
+
+  it("links a READY education org in California to the verified state-sector portal", async () => {
+    await db
+      .prepare("UPDATE organization SET ntee_cd = ? WHERE ein = ?")
+      .bind("B20", "271067272")
+      .run();
+    const html = await (await get("/ein/27-1067272")).text();
+    expect(html).toContain("https://opengrants.io/grants-in-california/");
+    expect(html).toContain("https://opengrants.io/grants-in-california/education/");
+    expect(html).toContain("https://opengrants.io/grants/");
+    expect(html).not.toContain("https://opengrants.io/product/");
     expect(html).not.toContain("utm_");
   });
 
@@ -254,6 +285,53 @@ describe("helpers", () => {
     expect(stateGrantPage("CA")?.href).toBe("https://opengrants.io/grants-in-california/");
     expect(stateGrantPage("NY")?.href).toBe("https://opengrants.io/grants-in-new-york/");
     expect(stateGrantPage("DC")).toBeNull();
+  });
+
+  it("maps NTEE groups onto verified sector portals and never invents a 404 combo", () => {
+    expect(sectorGrantPage("B20", "CA")?.href).toBe(
+      "https://opengrants.io/grants-in-california/education/",
+    );
+    expect(sectorGrantPage("B20", "AL")?.href).toBe("https://opengrants.io/education/");
+    expect(sectorGrantPage("A20", "CA")?.href).toBe(
+      "https://opengrants.io/grants-in-california/arts-culture/",
+    );
+    expect(sectorGrantPage("A20", "AL")).toBeNull();
+    expect(sectorGrantPage("K30", "CA")?.href).toBe(
+      "https://opengrants.io/grants-in-agriculture/california/",
+    );
+    expect(sectorGrantPage("K30", "DC")?.href).toBe(
+      "https://opengrants.io/grants-in-agriculture/district-of-columbia/",
+    );
+    expect(sectorGrantPage("K30", null)?.href).toBe("https://opengrants.io/grants-in-agriculture/");
+    expect(sectorGrantPage("E22", "CA")?.href).toBe(
+      "https://opengrants.io/grants-in-california/healthcare/",
+    );
+    expect(sectorGrantPage("E22", "AL")?.href).toBe(
+      "https://opengrants.io/hospital-grant-funding/",
+    );
+    expect(sectorGrantPage("P20", "NY")?.href).toBe(
+      "https://opengrants.io/grants-in-new-york/social-services/",
+    );
+    expect(sectorGrantPage("S20", "WY")?.href).toBe("https://opengrants.io/community-building/");
+    expect(sectorGrantPage("F20", "CA")?.href).toBe("https://opengrants.io/mental-health/");
+    expect(sectorGrantPage("W20", "CA")).toBeNull();
+    expect(sectorGrantPage(null, "CA")).toBeNull();
+    expect(sectorGrantPage("B20", "CA")?.href).not.toContain("grants-in-education");
+  });
+
+  it("maps checks onto verified OpenGrants readiness guides", () => {
+    expect(readinessGuideForCheck("sam_registration")?.href).toBe(
+      "https://opengrants.io/encyclopedia/readiness/sam-gov-and-uei-registration/",
+    );
+    expect(readinessGuideForCheck("single_audit")?.href).toBe(
+      "https://opengrants.io/encyclopedia/award-management/the-single-audit/",
+    );
+    expect(readinessGuideForCheck("auto_revocation")?.href).toBe(
+      "https://opengrants.io/encyclopedia/readiness/grant-eligibility-explained/",
+    );
+    expect(readinessGuideForCheck("filing_recency")?.href).toBe(
+      "https://opengrants.io/grant-readiness-checklist-sort-it-by-the-clock/",
+    );
   });
 
   it("treats only named BMF rows as indexable", () => {

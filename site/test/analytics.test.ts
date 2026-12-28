@@ -144,10 +144,11 @@ describe("GA4 stays off non-HTML responses", () => {
     expectNoGaSnippet(await res.text(), "/roster/export.csv");
   });
 
-  it("is absent from a plain-text validation error", async () => {
+  it("loads on the HTML 404 for an invalid EIN", async () => {
     const res = await get("/ein/not-an-ein");
-    expect(res.status).toBe(400);
-    expectNoGaSnippet(await res.text(), "/ein/not-an-ein");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Type")).toContain("text/html");
+    expectGaSnippet(await res.text(), "/ein/not-an-ein");
   });
 });
 

@@ -8,7 +8,14 @@
  */
 
 import type { FC, PropsWithChildren } from "hono/jsx";
-import { DESCRIPTION_MAX, TITLE_MAX, breadcrumbList, clip, originOf } from "../seo";
+import {
+  DESCRIPTION_MAX,
+  TITLE_MAX,
+  breadcrumbList,
+  clip,
+  originOf,
+  readinessGuideForCheck,
+} from "../seo";
 import { Disclosure, Page } from "./layout";
 
 export const Data: FC<
@@ -333,6 +340,7 @@ export function CheckExplainer(id: string, canonical: string) {
   if (!e) return null;
 
   const origin = originOf(canonical);
+  const guide = readinessGuideForCheck(id);
   return (
     <Page
       title={clip(`${e.title} — grantcheck`, TITLE_MAX)}
@@ -382,6 +390,11 @@ export function CheckExplainer(id: string, canonical: string) {
               </li>
             ) : null;
           })}
+          {guide ? (
+            <li>
+              <a href={guide.href}>{guide.label}</a>
+            </li>
+          ) : null}
           <li>
             <a href="https://opengrants.io/grants/">Search open grants on OpenGrants</a>
           </li>

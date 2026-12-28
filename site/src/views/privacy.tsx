@@ -26,7 +26,7 @@
 
 import type { FC } from "hono/jsx";
 import { GA_MEASUREMENT_ID } from "../analytics";
-import { DESCRIPTION_MAX, TITLE_MAX, clip } from "../seo";
+import { TITLE_MAX, clip } from "../seo";
 import { Page, REPO } from "./layout";
 
 /**

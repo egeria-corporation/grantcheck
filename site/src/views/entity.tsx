@@ -22,7 +22,9 @@ import {
   breadcrumbList,
   clip,
   originOf,
+  readinessGuideForCheck,
   remediationCheckId,
+  sectorGrantPage,
   stateGrantPage,
 } from "../seo";
 import { Disclosure, Page } from "./layout";
@@ -115,6 +117,7 @@ const StatusCell: FC<{ check: Check }> = ({ check }) => (
 function nextSteps(report: Report) {
   const org = report.organization;
   const state = stateGrantPage(org?.state);
+  const sector = sectorGrantPage(org?.ntee_code, org?.state);
   const links: Array<{ href: string; label: string }> = [];
 
   if (report.readiness === "ready") {
@@ -124,14 +127,17 @@ function nextSteps(report: Report) {
         label: `Browse grants available in ${state.name}`,
       });
     }
+    if (sector) links.push(sector);
     links.push({
       href: "https://opengrants.io/grants/",
       label: "Search open grants on OpenGrants",
     });
-    links.push({
-      href: "https://opengrants.io/product/",
-      label: "See how OpenGrants organizes grant search",
-    });
+    if (!sector) {
+      links.push({
+        href: "https://opengrants.io/product/",
+        label: "See how OpenGrants organizes grant search",
+      });
+    }
   } else {
     const checkId = remediationCheckId(report);
     if (checkId) {
@@ -141,11 +147,15 @@ function nextSteps(report: Report) {
         label: check ? `Read what ${check.label.toLowerCase()} means` : "Read the related check",
       });
     }
+    const guide = readinessGuideForCheck(checkId);
+    if (guide) links.push(guide);
     if (state) {
       links.push({
         href: state.href,
         label: `Browse grants available in ${state.name}`,
       });
+    } else if (sector) {
+      links.push(sector);
     }
     links.push({
       href: "https://opengrants.io/grants/",
@@ -153,7 +163,7 @@ function nextSteps(report: Report) {
     });
   }
 
-  return links.slice(0, 3);
+  return links.slice(0, 4);
 }
 
 export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }> = ({
