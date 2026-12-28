@@ -10,6 +10,7 @@
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { FAVICON_ICO, OG_PNG } from "./assets";
 import { SESSION_COOKIE, accountForSession } from "./auth";
 import { purgeExpired, runMonitoring } from "./monitor";
 import type { OrgRow, Vintage } from "./report";
@@ -17,6 +18,7 @@ import { buildReport, formatEin, normalizeEin } from "./report";
 import type { Bindings } from "./routes/account";
 import { accountRoutes } from "./routes/account";
 import { searchByName } from "./search";
+import { INDEXABLE_ORG_SQL, isIndexableOrg } from "./seo";
 import { CheckExplainer, Data, Methodology } from "./views/content";
 import { Entity, NotFound } from "./views/entity";
 import { Landing } from "./views/landing";
@@ -78,6 +80,18 @@ function lastmodOf(v: Record<string, Vintage>): string | undefined {
 // figure four hours old beats a spinner, and the page states its vintage regardless.
 const ENTITY_CACHE = "public, max-age=0, s-maxage=604800, stale-while-revalidate=86400";
 const STATIC_CACHE = "public, s-maxage=86400";
+const UNAVAILABLE_RETRY_SECONDS = "120";
+
+function unavailable(c: {
+  header: (name: string, value: string) => void;
+  text: (body: string, status: 503) => Response;
+}): Response {
+  // Transient lookup failures must not be cached, and must never carry noindex: a crawler
+  // that sees noindex on a timeout will drop a URL that is merely briefly unreachable.
+  c.header("Cache-Control", "no-store");
+  c.header("Retry-After", UNAVAILABLE_RETRY_SECONDS);
+  return c.text("The organization index is temporarily unavailable. Please retry shortly.", 503);
+}
 
 app.get("/", async (c) => {
   const v = await vintages(c.env.DB).catch(() => ({}) as Record<string, Vintage>);
@@ -94,7 +108,7 @@ app.get("/check", (c) => {
   const raw = (c.req.query("ein") ?? "").trim();
   const ein = normalizeEin(raw);
   if (!ein) return c.redirect(`/search?q=${encodeURIComponent(raw)}`, 302);
-  return c.redirect(`/ein/${formatEin(ein)}`, 302);
+  return c.redirect(`/ein/${formatEin(ein)}`, 301);
 });
 
 /** Unhyphenated and slug variants redirect. Two URLs must never serve one organization. */
@@ -105,25 +119,35 @@ app.get("/ein/:ein/:slug", (c) => {
 });
 
 app.get("/ein/:ein", async (c) => {
-  const ein = normalizeEin(c.req.param("ein"));
+  const raw = c.req.param("ein");
+  const ein = normalizeEin(raw);
+  const canonical = canonicalUrl(c, `/ein/${ein ? formatEin(ein) : raw}`);
   // Validation before D1 is touched. This is the entire abuse surface of the site.
-  if (!ein) return c.text("Not a valid EIN. Expected nine digits, e.g. 27-1067272.", 400);
-
-  const canonical = canonicalUrl(c, `/ein/${formatEin(ein)}`);
-  const v = await vintages(c.env.DB);
-  const row = await c.env.DB.prepare("SELECT * FROM organization WHERE ein = ?")
-    .bind(ein)
-    .first<OrgRow>();
-
-  if (!row) {
+  if (!ein) {
     c.header("Cache-Control", ENTITY_CACHE);
-    return c.html(<NotFound ein={formatEin(ein)} canonical={canonical} />, 404);
+    return c.html(<NotFound ein={raw} canonical={canonical} invalid />, 404);
   }
 
-  c.header("Cache-Control", ENTITY_CACHE);
-  c.header("X-Index-Vintage", versionOf(v));
-  const report = buildReport(row, ein, v, new Date());
-  return c.html(<Entity report={report} canonical={canonical} />);
+  try {
+    const v = await vintages(c.env.DB);
+    const row = await c.env.DB.prepare("SELECT * FROM organization WHERE ein = ?")
+      .bind(ein)
+      .first<OrgRow>();
+
+    if (!row) {
+      c.header("Cache-Control", ENTITY_CACHE);
+      return c.html(<NotFound ein={formatEin(ein)} canonical={canonical} />, 404);
+    }
+
+    c.header("Cache-Control", ENTITY_CACHE);
+    c.header("X-Index-Vintage", versionOf(v));
+    const report = buildReport(row, ein, v, new Date());
+    // Stub pages stay HTTP 200 so a direct EIN lookup still works, but they are not
+    // indexable: missing-from-BMF rows render mostly "Not checked".
+    return c.html(<Entity report={report} canonical={canonical} noindex={!isIndexableOrg(row)} />);
+  } catch {
+    return unavailable(c);
+  }
 });
 
 /** Same JSON as `grantcheck --format json`. CORS open, no key. */
@@ -132,13 +156,17 @@ app.get("/api/check/:ein", async (c) => {
   const ein = normalizeEin(c.req.param("ein"));
   if (!ein) return c.json({ error: "invalid_ein", message: "Expected nine digits." }, 400);
 
-  const v = await vintages(c.env.DB);
-  const row = await c.env.DB.prepare("SELECT * FROM organization WHERE ein = ?")
-    .bind(ein)
-    .first<OrgRow>();
+  try {
+    const v = await vintages(c.env.DB);
+    const row = await c.env.DB.prepare("SELECT * FROM organization WHERE ein = ?")
+      .bind(ein)
+      .first<OrgRow>();
 
-  c.header("Cache-Control", ENTITY_CACHE);
-  return c.json(buildReport(row ?? null, ein, v, new Date()), row ? 200 : 404);
+    c.header("Cache-Control", ENTITY_CACHE);
+    return c.json(buildReport(row ?? null, ein, v, new Date()), row ? 200 : 404);
+  } catch {
+    return unavailable(c);
+  }
 });
 
 app.get("/search", async (c) => {
@@ -245,28 +273,43 @@ app.get("/data", async (c) => {
  */
 const SITEMAP_XML = { "Content-Type": "application/xml; charset=utf-8" };
 
-async function entitySitemapPages(db: D1Database): Promise<number> {
-  // `max(rowid)` is a single seek to the end of the table b-tree, so this is O(1) at 3.27M
-  // rows. `COUNT(*)` would be a full scan on every sitemap request, and would still be the
-  // wrong number: what bounds the pages is the last rowid, not how many are occupied.
-  const row = await db
-    .prepare("SELECT max(rowid) AS last FROM organization")
-    .first<{ last: number | null }>();
-  return Math.ceil((row?.last ?? 0) / URLS_PER_SITEMAP);
+async function occupiedEntitySitemapPages(db: D1Database): Promise<number[]> {
+  // One scan of the indexable subset, cached with the rest of the sitemap. Empty rowid
+  // windows are dropped here rather than advertised as valid empty urlsets.
+  const { results } = await db
+    .prepare(
+      `SELECT DISTINCT CAST((rowid - 1) / ${URLS_PER_SITEMAP} AS INTEGER) + 1 AS page
+       FROM organization
+       WHERE ${INDEXABLE_ORG_SQL}
+       ORDER BY page`,
+    )
+    .all<{ page: number }>();
+  return (results ?? []).map((row) => Number(row.page)).filter((page) => page >= 1);
 }
 
 app.get("/sitemap.xml", async (c) => {
-  const [v, pages] = await Promise.all([vintages(c.env.DB), entitySitemapPages(c.env.DB)]);
-  c.header("Cache-Control", ENTITY_CACHE);
-  c.header("X-Index-Vintage", versionOf(v));
-  return c.body(sitemapIndex(origin(c), pages, lastmodOf(v)), 200, SITEMAP_XML);
+  try {
+    const [v, pages] = await Promise.all([
+      vintages(c.env.DB),
+      occupiedEntitySitemapPages(c.env.DB),
+    ]);
+    c.header("Cache-Control", ENTITY_CACHE);
+    c.header("X-Index-Vintage", versionOf(v));
+    return c.body(sitemapIndex(origin(c), pages, lastmodOf(v)), 200, SITEMAP_XML);
+  } catch {
+    return unavailable(c);
+  }
 });
 
 app.get("/sitemap-static.xml", async (c) => {
-  const v = await vintages(c.env.DB);
-  c.header("Cache-Control", ENTITY_CACHE);
-  c.header("X-Index-Vintage", versionOf(v));
-  return c.body(staticSitemap(origin(c), lastmodOf(v)), 200, SITEMAP_XML);
+  try {
+    const v = await vintages(c.env.DB);
+    c.header("Cache-Control", ENTITY_CACHE);
+    c.header("X-Index-Vintage", versionOf(v));
+    return c.body(staticSitemap(origin(c), lastmodOf(v)), 200, SITEMAP_XML);
+  } catch {
+    return unavailable(c);
+  }
 });
 
 // A whole-segment pattern, because Hono only matches a parameter against an entire path
@@ -279,25 +322,48 @@ app.get("/:file{sitemap-[0-9]+\\.xml}", async (c) => {
   // /sitemap-1.xml must not both be a way to fetch page one.
   if (entitySitemapPath(page) !== `/${file}`) return c.notFound();
 
-  const [v, pages] = await Promise.all([vintages(c.env.DB), entitySitemapPages(c.env.DB)]);
-  // Bounded, so a crawler that keeps incrementing gets a 404 rather than an endless run of
-  // empty but perfectly valid sitemaps.
-  if (page < 1 || page > pages) return c.notFound();
+  try {
+    const [v, pages] = await Promise.all([
+      vintages(c.env.DB),
+      occupiedEntitySitemapPages(c.env.DB),
+    ]);
+    // Empty windows and pages past the last occupied one 404, so a crawler that keeps
+    // incrementing does not collect an endless run of empty but perfectly valid sitemaps.
+    if (page < 1 || !pages.includes(page)) return c.notFound();
 
-  const { results } = await c.env.DB.prepare(
-    "SELECT ein FROM organization WHERE rowid > ? AND rowid <= ? ORDER BY rowid",
-  )
-    .bind((page - 1) * URLS_PER_SITEMAP, page * URLS_PER_SITEMAP)
-    .all<{ ein: string }>();
+    const { results } = await c.env.DB.prepare(
+      `SELECT ein FROM organization
+       WHERE rowid > ? AND rowid <= ? AND ${INDEXABLE_ORG_SQL}
+       ORDER BY rowid`,
+    )
+      .bind((page - 1) * URLS_PER_SITEMAP, page * URLS_PER_SITEMAP)
+      .all<{ ein: string }>();
 
-  c.header("Cache-Control", ENTITY_CACHE);
-  c.header("X-Index-Vintage", versionOf(v));
-  const eins = (results ?? []).map((r) => r.ein);
-  return c.body(entitySitemap(origin(c), eins, lastmodOf(v)), 200, SITEMAP_XML);
+    const eins = (results ?? []).map((r) => r.ein);
+    if (eins.length === 0) return c.notFound();
+
+    c.header("Cache-Control", ENTITY_CACHE);
+    c.header("X-Index-Vintage", versionOf(v));
+    return c.body(entitySitemap(origin(c), eins, lastmodOf(v)), 200, SITEMAP_XML);
+  } catch {
+    return unavailable(c);
+  }
 });
 
 app.get("/robots.txt", (c) => c.text(ROBOTS_TXT, 200, { "Content-Type": "text/plain" }));
 app.get("/llms.txt", (c) => c.text(LLMS_TXT, 200, { "Content-Type": "text/plain" }));
+app.get("/favicon.ico", (c) =>
+  c.body(FAVICON_ICO, 200, {
+    "Content-Type": "image/x-icon",
+    "Cache-Control": STATIC_CACHE,
+  }),
+);
+app.get("/og.png", (c) =>
+  c.body(OG_PNG, 200, {
+    "Content-Type": "image/png",
+    "Cache-Control": STATIC_CACHE,
+  }),
+);
 
 // Everything that needs a session. Mounted at the root rather than under a prefix because
 // /join and /roster are addresses people type; the file boundary is what keeps the gate
@@ -306,6 +372,8 @@ app.get("/llms.txt", (c) => c.text(LLMS_TXT, 200, { "Content-Type": "text/plain"
 app.route("/", accountRoutes);
 
 app.notFound((c) => c.text("Not found", 404));
+
+app.onError((_err, c) => unavailable(c));
 
 // Named, so tests can drive `app.request(...)` directly. The default export has to be the
 // Worker handler object rather than the app itself, because a cron trigger needs a

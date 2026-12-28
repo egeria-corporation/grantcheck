@@ -11,13 +11,15 @@
  */
 
 import type { FC } from "hono/jsx";
+import { DESCRIPTION_MAX, TITLE_MAX, clip } from "../seo";
 import { DISCLOSURE, Page, REPO } from "./layout";
 
-const TITLE = "grantcheck — federal grant readiness check by EIN";
-const DESCRIPTION =
-  "Free, open check of whether a US nonprofit is mechanically ready to apply for federal " +
-  "grants: 501(c)(3) status, Publication 78, automatic revocation, filing recency, SAM.gov " +
-  "registration, and the single audit threshold. Every fact carries its source and date.";
+const TITLE = clip("grantcheck — federal grant readiness by EIN", TITLE_MAX);
+const DESCRIPTION = clip(
+  "Free check of whether a US nonprofit is mechanically ready to apply for federal grants, " +
+    "with every fact sourced and dated.",
+  DESCRIPTION_MAX,
+);
 
 export const Landing: FC<{ canonical: string; vintage?: string; signedIn?: boolean }> = ({
   canonical,
@@ -78,7 +80,7 @@ export const Landing: FC<{ canonical: string; vintage?: string; signedIn?: boole
       {"\n"}
       {"  "}CODE FOR AMERICA LABS{"                        "}EIN 27-1067272{"\n"}
       {"  "}
-      <span class="d">SAN FRANCISCO, CA · NTEE W20 · 501(c)(3)</span>
+      <span class="d">OAKLAND, CA · NTEE W20 · 501(c)(3)</span>
       {"\n\n"}
       {"  "}
       <span class="p">READY TO APPLY</span>
@@ -231,6 +233,11 @@ export const Landing: FC<{ canonical: string; vintage?: string; signedIn?: boole
       <span class="d"># or as a Model Context Protocol server, for an agent</span>
       {"\n"}uvx grantcheck mcp
     </div>
+    <p class="prose">
+      Developers can also use the hosted OpenGrants{" "}
+      <a href="https://ops.opengrants.io/api-docs">API documentation</a> and the{" "}
+      <a href="https://ops.opengrants.io/api/mcp">MCP server</a>.
+    </p>
 
     <p class="note prose">
       <strong>What this is not.</strong> It is not an eligibility determination. It reports

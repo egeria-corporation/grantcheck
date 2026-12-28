@@ -114,14 +114,13 @@ describe("the sitemap index", () => {
     ]);
   });
 
-  it("names one entity child per page of rowids", async () => {
-    // One organization parked past two full windows: three pages, the first two empty. A
-    // gap is legal and coverage is unaffected, which is the property being pinned.
+  it("names only occupied entity children, skipping empty rowid windows", async () => {
+    // One organization parked past two full windows. The empty windows stay legal as
+    // rowid gaps, but they are no longer advertised: an empty urlset is crawl budget spent
+    // on nothing.
     await org("271067272", URLS_PER_SITEMAP * 2 + 1);
     expect(locs(await (await get("/sitemap.xml")).text())).toEqual([
       `${ORIGIN}/sitemap-static.xml`,
-      `${ORIGIN}/sitemap-1.xml`,
-      `${ORIGIN}/sitemap-2.xml`,
       `${ORIGIN}/sitemap-3.xml`,
     ]);
   });
@@ -160,6 +159,13 @@ describe("pagination", () => {
     expect((await get("/sitemap-0.xml")).status).toBe(404);
   });
 
+  it("404s an empty window in the middle rather than serving a blank urlset", async () => {
+    await org("271067272", URLS_PER_SITEMAP * 2 + 1);
+    expect((await get("/sitemap-1.xml")).status).toBe(404);
+    expect((await get("/sitemap-2.xml")).status).toBe(404);
+    expect((await get("/sitemap-3.xml")).status).toBe(200);
+  });
+
   it("serves each page from exactly one URL", async () => {
     await org("271067272");
     // /sitemap-01.xml would be a second address for page one. Two URLs, one document is the
@@ -186,6 +192,17 @@ describe("what the entity sitemap contains", () => {
     await org("271067272");
     await org("000000000"); // the all-zeros placeholder: /ein/00-0000000 answers 400
     await org("27106727"); // eight digits, from a bad upstream row
+    expect(locs(await (await get("/sitemap-1.xml")).text())).toEqual([`${ORIGIN}/ein/27-1067272`]);
+  });
+
+  it("omits missing-from-BMF stub rows", async () => {
+    await org("271067272");
+    await db
+      .prepare(
+        "INSERT INTO organization (ein, name, in_bmf, in_revocation, revocation_date) VALUES (?, ?, 0, 1, ?)",
+      )
+      .bind("001037180", "A REVOKED STUB", "2017-06-15")
+      .run();
     expect(locs(await (await get("/sitemap-1.xml")).text())).toEqual([`${ORIGIN}/ein/27-1067272`]);
   });
 

@@ -26,6 +26,7 @@
 
 import type { FC } from "hono/jsx";
 import { GA_MEASUREMENT_ID } from "../analytics";
+import { DESCRIPTION_MAX, TITLE_MAX, clip } from "../seo";
 import { Page, REPO } from "./layout";
 
 /**
@@ -60,7 +61,7 @@ const Updated: FC = () => (
 
 export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
   <Page
-    title="Privacy policy — grantcheck"
+    title={clip("Privacy policy — grantcheck", TITLE_MAX)}
     description="What check.opengrants.io collects, what it does not, and how to delete it. Google Analytics 4 for aggregate traffic, a session cookie after sign-in, no sale of personal information."
     canonical={canonical}
   >

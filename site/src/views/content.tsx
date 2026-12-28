@@ -8,14 +8,15 @@
  */
 
 import type { FC, PropsWithChildren } from "hono/jsx";
+import { DESCRIPTION_MAX, TITLE_MAX, breadcrumbList, clip, originOf } from "../seo";
 import { Disclosure, Page } from "./layout";
 
 export const Data: FC<
   PropsWithChildren<{ title: string; canonical: string; heading: string; noindex?: boolean }>
 > = ({ title, canonical, heading, noindex, children }) => (
   <Page
-    title={`${title} — grantcheck`}
-    description={heading}
+    title={clip(`${title} — grantcheck`, TITLE_MAX)}
+    description={clip(heading, DESCRIPTION_MAX)}
     canonical={canonical}
     noindex={noindex}
   >
@@ -27,7 +28,9 @@ export const Data: FC<
 
 type Explainer = {
   question: string;
+  title: string;
   answer: string;
+  related: string[];
   body: Array<{ h: string; p: string[] }>;
 };
 
@@ -38,6 +41,8 @@ type Explainer = {
 const EXPLAINERS: Record<string, Explainer> = {
   auto_revocation: {
     question: "What does automatic revocation of exemption mean?",
+    title: "Automatic revocation of exemption",
+    related: ["filing_recency", "most_recent_filing", "exempt_status"],
     answer:
       "Three consecutive years without filing a Form 990, 990-EZ, or 990-N revokes a " +
       "nonprofit's tax-exempt status automatically, by operation of law. There is no hearing " +
@@ -72,6 +77,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   filing_recency: {
     question: "How many years can a nonprofit miss filing before losing exemption?",
+    title: "Years until exemption is revoked",
+    related: ["auto_revocation", "most_recent_filing"],
     answer:
       "Three. Three consecutive years without filing a Form 990, 990-EZ, or 990-N and the " +
       "exemption is revoked automatically. At one missed year there is time; at two, one more " +
@@ -103,6 +110,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   single_audit: {
     question: "Do I need a single audit?",
+    title: "Do I need a single audit?",
+    related: ["sam_registration", "uei"],
     answer:
       "If your organization expended $1,000,000 or more in federal awards during a fiscal year " +
       "beginning on or after 1 October 2024, yes. For fiscal years that began before that date " +
@@ -134,6 +143,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   sam_registration: {
     question: "How do I know if my SAM.gov registration is active?",
+    title: "Is my SAM.gov registration active?",
+    related: ["sam_expiration", "uei"],
     answer:
       "Check it at sam.gov, or look it up here by EIN. An active registration in the System " +
       "for Award Management is required before any federal grant application can be submitted. " +
@@ -168,6 +179,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   pub78_deductibility: {
     question: "What is IRS Publication 78, and why is my organization not listed?",
+    title: "IRS Publication 78 listing",
+    related: ["exempt_status", "organization_type", "auto_revocation"],
     answer:
       "Publication 78 Data is the IRS list of organizations eligible to receive tax-deductible " +
       "charitable contributions. Funders use it as fast proof of good standing. Absence is " +
@@ -196,6 +209,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   exempt_status: {
     question: "How do I check if a nonprofit is a 501(c)(3)?",
+    title: "Check 501(c)(3) exempt status",
+    related: ["pub78_deductibility", "organization_type", "auto_revocation"],
     answer:
       "Look up the EIN in the IRS Exempt Organizations Business Master File — which is what " +
       "this page does. Subsection 03 with an unconditional exemption status is what most " +
@@ -217,6 +232,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   organization_type: {
     question: "Can a private foundation apply for federal grants?",
+    title: "Private foundations and federal grants",
+    related: ["exempt_status", "pub78_deductibility"],
     answer:
       "Usually not. Most federal grant programs restrict eligibility to public charities and " +
       "exclude private foundations in the eligibility section of the notice of funding " +
@@ -234,6 +251,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   most_recent_filing: {
     question: "How do I find a nonprofit's most recent Form 990?",
+    title: "Find a nonprofit's latest Form 990",
+    related: ["filing_recency", "auto_revocation"],
     answer:
       "This page reports the most recent annual return on record for an EIN, and says which " +
       "source it came from — because the two sources disagree in an important way.",
@@ -251,6 +270,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   ntee: {
     question: "What is an NTEE code?",
+    title: "What is an NTEE code?",
+    related: ["exempt_status", "organization_type"],
     answer:
       "The National Taxonomy of Exempt Entities code is how the IRS classifies a nonprofit's " +
       "purpose — a letter for the major group and digits for the specific activity. Program " +
@@ -269,6 +290,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   sam_expiration: {
     question: "When does a SAM.gov registration expire?",
+    title: "When SAM.gov registration expires",
+    related: ["sam_registration", "uei"],
     answer:
       "Annually, on a date specific to the registration. Renewal is not automatic, and it " +
       "takes ten to fifteen business days to take effect — so a registration expiring inside " +
@@ -286,6 +309,8 @@ const EXPLAINERS: Record<string, Explainer> = {
   },
   uei: {
     question: "What is a Unique Entity ID and how do I get one?",
+    title: "What is a Unique Entity ID?",
+    related: ["sam_registration", "sam_expiration"],
     answer:
       "The Unique Entity ID is the twelve-character identifier that replaced the DUNS number " +
       "as the federal government's way of identifying entities it does business with. You " +
@@ -307,23 +332,30 @@ export function CheckExplainer(id: string, canonical: string) {
   const e = EXPLAINERS[id];
   if (!e) return null;
 
+  const origin = originOf(canonical);
   return (
     <Page
-      title={`${e.question} — grantcheck`}
-      description={e.answer.slice(0, 300)}
+      title={clip(`${e.title} — grantcheck`, TITLE_MAX)}
+      description={clip(e.answer, DESCRIPTION_MAX)}
       canonical={canonical}
-      // FAQPage markup, because this page exists to answer one question verbatim.
-      jsonLd={{
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        mainEntity: [
-          {
-            "@type": "Question",
-            name: e.question,
-            acceptedAnswer: { "@type": "Answer", text: e.answer },
-          },
-        ],
-      }}
+      // FAQPage markup stays intact; BreadcrumbList is additive.
+      jsonLd={[
+        {
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: [
+            {
+              "@type": "Question",
+              name: e.question,
+              acceptedAnswer: { "@type": "Answer", text: e.answer },
+            },
+          ],
+        },
+        breadcrumbList(origin, [
+          { name: "grantcheck", path: "/" },
+          { name: e.title, path: `/checks/${id}` },
+        ]),
+      ]}
     >
       {/* The question as the H1, verbatim, answered inside the first forty words. */}
       <h1 style="margin-top:40px">{e.question}</h1>
@@ -338,6 +370,29 @@ export function CheckExplainer(id: string, canonical: string) {
           ))}
         </>
       ))}
+
+      <section class="related prose">
+        <h2>Related checks and grant search</h2>
+        <ul>
+          {e.related.map((relatedId) => {
+            const related = EXPLAINERS[relatedId];
+            return related ? (
+              <li>
+                <a href={`/checks/${relatedId}`}>{related.question}</a>
+              </li>
+            ) : null;
+          })}
+          <li>
+            <a href="https://opengrants.io/grants/">Search open grants on OpenGrants</a>
+          </li>
+          <li>
+            <a href="https://opengrants.io/ai-grant-writing/">Read about AI grant writing</a>
+          </li>
+          <li>
+            <a href="https://opengrants.io/product/">See the OpenGrants product</a>
+          </li>
+        </ul>
+      </section>
 
       <h2>Check an organization</h2>
       <form class="check" action="/check" method="get">
@@ -355,8 +410,11 @@ export const EXPLAINER_IDS = Object.keys(EXPLAINERS);
 
 export const Methodology: FC<{ canonical: string }> = ({ canonical }) => (
   <Page
-    title="Methodology — grantcheck"
-    description="Where every number comes from, how fresh it is, and what this tool deliberately will not tell you."
+    title={clip("Methodology — grantcheck", TITLE_MAX)}
+    description={clip(
+      "Where every number comes from, how fresh it is, and what this tool deliberately will not tell you.",
+      DESCRIPTION_MAX,
+    )}
     canonical={canonical}
   >
     <h1 style="margin-top:40px">Methodology</h1>
