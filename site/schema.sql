@@ -66,7 +66,9 @@ CREATE INDEX IF NOT EXISTS idx_org_name ON organization(name);
 -- VALUES('rebuild')` builds the whole index inside a single statement, and over 3.3M rows
 -- D1 rejects it: "D1 DB exceeded its CPU time limit and was reset". build_d1_import.py
 -- emits the same work sliced by EIN prefix, preceded by a 'delete-all' so a re-run is
--- idempotent rather than doubling every entry.
+-- idempotent rather than doubling every entry. Those slices, the index rebuild, the
+-- stale-row delete, and the dataset_vintage commit are separate files so one timeout
+-- cannot roll the vintage write back.
 --
 -- There are deliberately NO triggers keeping this in sync. Nothing at runtime writes to
 -- `organization` - it is a derived table, written only by the loader - so a trigger would

@@ -86,6 +86,23 @@ mock, so constraints, joins and scoping are exercised for real.
    the fallback is sharding by EIN prefix across several databases with the query layer
    routing between them.
 
+   The monthly ingest workflow rebuilds D1 from the published R2 index. If the site is
+   serving an older vintage than `https://index.check.opengrants.io/manifest.json`, catch
+   it up **after this change is on `main`**, without waiting for the next scheduled run:
+
+   ```bash
+   # Preferred: GitHub → Actions → Monthly index build → Run workflow.
+   # Leave vintage blank to use the current month.
+
+   # Or, from a checkout with CLOUDFLARE_API_TOKEN set and site dependencies installed:
+   uv run python site/scripts/build_d1_import.py --out /tmp/d1load
+   uv run python site/scripts/apply_d1_import.py --dir /tmp/d1load --remote
+   ```
+
+   The apply script retries transient Wrangler/D1 errors, writes `dataset_vintage` last,
+   and fails unless those dates match the published manifest. Do not treat a green ingest
+   run as success unless that verification step passed.
+
 2. **Custom domain.** `check.opengrants.io` is declared in `wrangler.jsonc` and must also be
    bound in the Cloudflare dashboard.
 
@@ -108,8 +125,8 @@ mock, so constraints, joins and scoping are exercised for real.
    pnpm run deploy
    ```
 
-Monitoring runs from a cron trigger on the 8th at 14:00 UTC, after the monthly ingest has had
-time to land. It re-checks every saved organization and emails only the accounts whose
+Monitoring runs from a cron trigger on the 19th at 14:00 UTC, the day after the monthly
+ingest. It re-checks every saved organization and emails only the accounts whose
 verdicts actually changed — a month in which nothing moves sends nothing at all.
 
 ## Privacy
