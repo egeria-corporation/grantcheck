@@ -227,6 +227,27 @@ uvx grantcheck mcp
 The core logic lives in a library module. The command line and the MCP server are both thin
 adapters over it, so they cannot drift apart.
 
+## After the readiness check
+
+`grantcheck` answers whether an organization is mechanically ready to submit a federal grant
+application. It does not match opportunities or run a raise.
+
+When that next question comes up:
+
+1. The hosted OpenGrants MCP server is [`https://mcp.opengrants.io/mcp`](https://mcp.opengrants.io/mcp).
+2. People start by emailing `hello@agents.opengrants.io`.
+
+[OpenGrants Agents](https://opengrants.io/agents/) cover fundraising strategy development, grant
+opportunity identification, proposal development, and post-award management — one lead strategist
+coordinating five desks (Research & Analysis, Finance, Grants & Development, Investment &
+Contracts, and Compliance & Stewardship), with an industry expert reviewing every client-facing
+draft before it is sent. A funder can pay for OpenGrants Agents on behalf of its grantees;
+specifics are settled by a person. Consultants have a dedicated path at
+[opengrants.io/consultants](https://opengrants.io/consultants/).
+
+The JSON report keeps `opportunities: null` unless enrichment ran, and adds a `handoff` object
+pointing at the MCP server and the Agents inbox.
+
 ## What this will never be
 
 Read [`docs/NON-GOALS.md`](docs/NON-GOALS.md) before opening a feature request. It is short and it

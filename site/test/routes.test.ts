@@ -96,6 +96,22 @@ describe("the public site stays public", () => {
     const html = await res.text();
     expect(html).toContain("CODE FOR AMERICA LABS INC");
     expect(html).toContain("27-1067272");
+    expect(html).toContain("Where to go next");
+    expect(html).toContain("mailto:hello@agents.opengrants.io");
+    expect(html).toContain("https://opengrants.io/agents/");
+    expect(html).toContain("https://opengrants.io/grants-in-california/");
+    expect(html).not.toContain("utm_");
+  });
+
+  it("prefills the readiness snapshot with EIN, name, state, NTEE, and verdict", async () => {
+    const html = await (await get("/ein/27-1067272")).text();
+    const href = html.match(/mailto:hello@agents\.opengrants\.io\?[^"]+/)?.[0] ?? "";
+    const decoded = decodeURIComponent(href);
+    expect(decoded).toContain("27-1067272");
+    expect(decoded).toContain("CODE FOR AMERICA LABS INC");
+    expect(decoded).toContain("CA");
+    expect(decoded).toContain("W20");
+    expect(decoded).toMatch(/Ready to apply|ready/i);
   });
 
   it("serves the JSON API with no session", async () => {
@@ -104,6 +120,26 @@ describe("the public site stays public", () => {
     const body = (await res.json()) as { ein: string; readiness: string };
     expect(body.ein).toBe("27-1067272");
     expect(body.readiness).toBeTruthy();
+  });
+
+  it("keeps opportunities null and adds a non-breaking handoff pointer", async () => {
+    const res = await get("/api/check/27-1067272");
+    const body = (await res.json()) as {
+      opportunities: null;
+      handoff: { opportunities_and_raise: { mcp: string; email: string; agents: string } };
+    };
+    expect(body.opportunities).toBeNull();
+    expect(body.handoff.opportunities_and_raise.mcp).toBe("https://mcp.opengrants.io/mcp");
+    expect(body.handoff.opportunities_and_raise.email).toBe("hello@agents.opengrants.io");
+    expect(body.handoff.opportunities_and_raise.agents).toBe("https://opengrants.io/agents/");
+  });
+
+  it("serves llms.txt with the two-step workflow", async () => {
+    const text = await (await get("/llms.txt")).text();
+    expect(text).toContain("mechanically ready to submit");
+    expect(text).toContain("https://mcp.opengrants.io/mcp");
+    expect(text).toContain("hello@agents.opengrants.io");
+    expect(text).toContain("https://opengrants.io/agents/");
   });
 
   it("serves landing, methodology, data and explainers with no session", async () => {
@@ -157,6 +193,48 @@ describe("EIN validation", () => {
     const res = await get("/ein/00-1037180");
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("A REVOKED CHURCH");
+  });
+
+  it("links attention gaps to the relevant check guide", async () => {
+    await db
+      .prepare(
+        "INSERT INTO organization (ein, name, city, state, subsection, foundation, ntee_cd, " +
+          "exempt_status, in_bmf, in_pub78, pub78_deductibility_code) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)",
+      )
+      .bind(
+        "942278431",
+        "DAVID AND LUCILE PACKARD FOUNDATION",
+        "LOS ALTOS",
+        "CA",
+        "03",
+        "04",
+        "T20",
+        "01",
+        "PC",
+      )
+      .run();
+    const html = await (await get("/ein/94-2278431")).text();
+    expect(html).toContain("Needs attention");
+    expect(html).toContain("/checks/organization_type");
+    expect(html).toContain("Compliance &amp; Stewardship");
+    expect(html).toContain("mailto:hello@agents.opengrants.io");
+  });
+
+  it("leads a revoked report with IRS reinstatement guidance", async () => {
+    await db
+      .prepare(
+        "INSERT INTO organization (ein, name, in_bmf, in_revocation, revocation_date) " +
+          "VALUES (?, ?, 1, 1, ?)",
+      )
+      .bind("000003154", "NEVER REINSTATED ORG", "2023-05-15")
+      .run();
+    const html = await (await get("/ein/00-0003154")).text();
+    expect(html).toContain("Form 1023");
+    expect(html).toContain("2014-11");
+    expect(html).toContain("/checks/auto_revocation");
+    expect(html).toContain("mailto:hello@agents.opengrants.io");
+    expect(html).not.toMatch(/free trial|promo code|book a (call|meeting)/i);
   });
 });
 
@@ -351,6 +429,11 @@ describe("bulk check", () => {
     const html = await res.text();
     expect(html).toContain("CODE FOR AMERICA LABS INC");
     expect(html).toContain("13-1644147");
+    expect(html).toContain("ready");
+    expect(html).toContain("need");
+    expect(html).toContain("blocked");
+    expect(html).toContain("A funder can pay for OpenGrants Agents");
+    expect(html).toContain("https://opengrants.io/consultants/");
   });
 
   it("reports what it could not read rather than dropping it", async () => {

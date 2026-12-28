@@ -12,6 +12,7 @@ from grantcheck.models import (
     EXIT_NOT_FOUND,
     EXIT_OK,
     GROUPS,
+    HANDOFF,
     READINESS,
     SCHEMA_VERSION,
     STATUSES,
@@ -250,10 +251,22 @@ class TestContract:
             "readiness",
             "blocking_check_ids",
             "opportunities",
+            "handoff",
             "vintages",
             "disclosure",
             "notes",
         }
+
+    def test_handoff_points_at_opengrants_without_changing_opportunities(self) -> None:
+        payload = a_report().to_dict()
+        assert payload["opportunities"] is None
+        assert payload["handoff"] == HANDOFF
+        assert payload["handoff"]["opportunities_and_raise"]["mcp"] == (
+            "https://mcp.opengrants.io/mcp"
+        )
+        assert payload["handoff"]["opportunities_and_raise"]["email"] == (
+            "hello@agents.opengrants.io"
+        )
 
     def test_check_groups_are_from_the_vocabulary(self) -> None:
         assert a_check().group in GROUPS

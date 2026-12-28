@@ -7,6 +7,7 @@
  */
 
 import type { FC, PropsWithChildren } from "hono/jsx";
+import { AGENTS_EMAIL, CONSULTANTS_URL, portfolioCounts, portfolioSummaryLine } from "../handoff";
 import type { Check, Report } from "../report";
 import { formatEin, verdictLabel } from "../report";
 import { Disclosure, Page, REPO } from "./layout";
@@ -321,6 +322,7 @@ export const Bulk: FC<{
 
     {reports && reports.length > 0 ? (
       <>
+        <PortfolioSummary reports={reports} />
         <table class="checks">
           <thead>
             <tr>
@@ -379,6 +381,23 @@ export const Bulk: FC<{
     <Disclosure />
   </Shell>
 );
+
+const PortfolioSummary: FC<{ reports: Array<{ ein: string; report: Report }> }> = ({ reports }) => {
+  const counts = portfolioCounts(reports);
+  return (
+    <div class="note portfolio">
+      <p style="margin:0 0 8px">{portfolioSummaryLine(counts)}</p>
+      <p style="margin:0 0 8px">
+        A funder can pay for OpenGrants Agents on behalf of its grantees. Specifics are settled with
+        a person at <a href={`mailto:${AGENTS_EMAIL}`}>{AGENTS_EMAIL}</a>.
+      </p>
+      <p style="margin:0">
+        Consultants have a dedicated path at <a href={CONSULTANTS_URL}>opengrants.io/consultants</a>
+        .
+      </p>
+    </div>
+  );
+};
 
 export const AccountPage: FC<{
   name: string;

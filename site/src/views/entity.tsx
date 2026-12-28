@@ -14,6 +14,7 @@
  */
 
 import type { FC } from "hono/jsx";
+import { AGENTS_EMAIL, AGENTS_URL, isCurrentlyRevoked, snapshotMailto } from "../handoff";
 import type { Check, Report } from "../report";
 import { DATASET_NAMES, VERDICT_LABEL } from "../report";
 import {
@@ -263,18 +264,7 @@ export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }
         </div>
       ) : null}
 
-      {related.length > 0 ? (
-        <section class="related prose">
-          <h2>Where to go next</h2>
-          <ul>
-            {related.map((link) => (
-              <li>
-                <a href={link.href}>{link.label}</a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <WhereToGoNext report={report} canonical={canonical} related={related} />
 
       <p class="sources">
         {org?.city ? (
@@ -300,6 +290,64 @@ export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }
 
       <Disclosure />
     </Page>
+  );
+};
+
+/**
+ * One next-steps section. PR #3's portal, sector, check, and readiness-guide links stay
+ * intact; the Agents handoff is a short verdict-specific note plus one mailto, so the
+ * page does not grow a second competing block.
+ */
+const WhereToGoNext: FC<{
+  report: Report;
+  canonical: string;
+  related: Array<{ href: string; label: string }>;
+}> = ({ report, canonical, related }) => {
+  if (report.readiness === "not_found" && related.length === 0) return null;
+  const mailto = snapshotMailto(report, canonical);
+  const emailLink = <a href={mailto}>{AGENTS_EMAIL}</a>;
+  const agentsLink = <a href={AGENTS_URL}>OpenGrants Agents</a>;
+  const revoked = isCurrentlyRevoked(report);
+
+  return (
+    <section class="related prose">
+      <h2>Where to go next</h2>
+      {report.readiness === "ready" ? (
+        <p>
+          Nothing mechanical blocks a federal grant application. Email this readiness snapshot to{" "}
+          {emailLink} to start matching opportunities with {agentsLink}.
+        </p>
+      ) : null}
+      {report.readiness === "attention" ? (
+        <p>
+          To have the Compliance & Stewardship and Strategy desks at {agentsLink} review these
+          readiness gaps, email the snapshot to {emailLink}.
+        </p>
+      ) : null}
+      {report.readiness === "blocked" && revoked ? (
+        <p>
+          The exemption is currently revoked. Reinstatement is by Form 1023 or Form 1023-EZ.
+          Retroactive reinstatement has deadlines — see IRS Revenue Procedure 2014-11. Filing the
+          missing returns is the immediate action either way. After reinstatement, you can email
+          this snapshot to {emailLink} to plan a return to funding.
+        </p>
+      ) : null}
+      {report.readiness === "blocked" && !revoked ? (
+        <p>
+          After the mechanical issue is resolved, you can email this snapshot to {emailLink} to plan
+          a return to funding.
+        </p>
+      ) : null}
+      {related.length > 0 ? (
+        <ul>
+          {related.map((link) => (
+            <li>
+              <a href={link.href}>{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 };
 

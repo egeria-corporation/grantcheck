@@ -147,6 +147,16 @@ class TestJsonOutput:
     def test_carries_schema_version(self) -> None:
         assert jsonlib.loads(json_render.render(a_report()))["schema_version"] == "1.0"
 
+    def test_carries_handoff_and_leaves_opportunities_null(self) -> None:
+        parsed = jsonlib.loads(json_render.render(a_report()))
+        assert parsed["opportunities"] is None
+        assert parsed["handoff"]["opportunities_and_raise"]["mcp"] == (
+            "https://mcp.opengrants.io/mcp"
+        )
+        assert parsed["handoff"]["opportunities_and_raise"]["email"] == (
+            "hello@agents.opengrants.io"
+        )
+
     def test_unknown_is_null_never_empty_string(self) -> None:
         parsed = jsonlib.loads(json_render.render(a_report()))
         sam = next(c for c in parsed["checks"] if c["id"] == "sam_registration")

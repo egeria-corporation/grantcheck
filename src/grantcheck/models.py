@@ -26,6 +26,22 @@ DISCLOSURE = (
     "against the official source before relying on it."
 )
 
+# Additive JSON metadata. `opportunities` stays null unless enrichment ran; this pointer
+# tells a machine consumer where the next question is answered, without changing any
+# existing key. The hosted site emits the same object so the two JSON surfaces stay
+# identical.
+HANDOFF: dict[str, Any] = {
+    "readiness": (
+        "grantcheck reports whether this organization is mechanically ready to submit "
+        "a federal grant application. It is not an eligibility determination."
+    ),
+    "opportunities_and_raise": {
+        "mcp": "https://mcp.opengrants.io/mcp",
+        "email": "hello@agents.opengrants.io",
+        "agents": "https://opengrants.io/agents/",
+    },
+}
+
 # --- Vocabularies. Values are part of the JSON contract; renaming one is a breaking change.
 
 DATASETS = ("bmf", "pub78", "revocation", "epostcard", "efile_index", "sam", "fac")
@@ -278,6 +294,10 @@ class Report:
                 if self.opportunities is not None
                 else None
             ),
+            "handoff": {
+                "readiness": HANDOFF["readiness"],
+                "opportunities_and_raise": dict(HANDOFF["opportunities_and_raise"]),
+            },
             "vintages": [v.to_dict() for v in self.vintages],
             "disclosure": self.disclosure,
             "notes": list(self.notes),

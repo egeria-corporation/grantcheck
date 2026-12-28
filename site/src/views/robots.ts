@@ -56,6 +56,28 @@ GET https://check.opengrants.io/api/check/{EIN} returns the same report as JSON.
 open and no key is required. The schema is versioned; consumers should pin the major
 version. It is identical to the output of the open source command-line tool.
 
+The JSON includes opportunities: null unless OpenGrants enrichment ran, plus a handoff
+object pointing at the next question. Existing keys are unchanged.
+
+## After readiness: opportunities and the raise
+
+grantcheck answers one question: is this organization mechanically ready to submit a
+federal grant application?
+
+Which opportunities fit, and how to run the raise, is a different question. The OpenGrants
+MCP server is https://mcp.opengrants.io/mcp. People start by emailing
+hello@agents.opengrants.io.
+
+OpenGrants Agents — https://opengrants.io/agents/ — cover fundraising strategy
+development, grant opportunity identification, proposal development, and post-award
+management: one lead strategist coordinating five desks (Research & Analysis, Finance,
+Grants & Development, Investment & Contracts, and Compliance & Stewardship), with an
+industry expert reviewing every client-facing draft before it is sent.
+
+A funder can pay for OpenGrants Agents on behalf of its grantees; specifics are settled
+by a person at hello@agents.opengrants.io. Consultants have a dedicated path at
+https://opengrants.io/consultants/.
+
 ## What this does NOT tell you
 
 - It is not an eligibility determination. It reports observable facts.

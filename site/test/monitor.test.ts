@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountForSession, issueLoginToken, redeemLoginToken } from "../src/auth";
-import { alertEmail, purgeExpired, runMonitoring } from "../src/monitor";
+import { alertEmail, nextStepLine, purgeExpired, runMonitoring } from "../src/monitor";
 import { type TestD1, testDb } from "./d1";
 
 let db: TestD1 & D1Database;
@@ -236,6 +236,34 @@ describe("the alert email", () => {
       "2026-08-10",
     );
     expect(mail.text).toContain("2026-08-10");
+  });
+
+  it("adds one factual next-step line and stays a change alert", () => {
+    const mail = alertEmail(
+      [
+        {
+          ein: "271067272",
+          name: "SOME ORG",
+          from: "ready",
+          to: "blocked",
+          headline: "Auto-revocation: revoked",
+          blocking_ids: ["auto_revocation"],
+        },
+      ],
+      "2026-08-10",
+    );
+    expect(mail.text).toContain("Next step:");
+    expect(mail.text).toContain("https://check.opengrants.io/checks/auto_revocation");
+    expect(mail.text).toContain("hello@agents.opengrants.io");
+    expect(mail.text).not.toMatch(/digest|newsletter|free trial|promo/i);
+  });
+
+  it("points a return to ready at the Agents inbox", () => {
+    expect(
+      nextStepLine([
+        { ein: "271067272", name: "X", from: "blocked", to: "ready", headline: "Clear" },
+      ]),
+    ).toContain("hello@agents.opengrants.io");
   });
 });
 
