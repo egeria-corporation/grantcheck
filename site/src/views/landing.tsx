@@ -67,8 +67,8 @@ export const Landing: FC<{ canonical: string; vintage?: string; signedIn?: boole
         <button type="submit">Check readiness</button>
       </form>
       <p class="hint" id="ein-hint">
-        Enter an Employer Identification Number, with or without the hyphen. No account, no email,
-        nothing stored.
+        Enter an Employer Identification Number, with or without the hyphen. No account and no email
+        required.
       </p>
     </section>
 
