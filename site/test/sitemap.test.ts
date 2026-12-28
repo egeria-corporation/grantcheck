@@ -237,7 +237,7 @@ describe("the static sitemap", () => {
     expect(dated("/methodology")).toBe(false);
     expect(dated("/checks/auto_revocation")).toBe(false);
     // The privacy policy states its own effective date, so it can carry a real one.
-    expect(xml).toContain(`<loc>${ORIGIN}/privacy</loc><lastmod>2026-09-01</lastmod>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/privacy</loc><lastmod>2026-12-28</lastmod>`);
   });
 });
 

@@ -119,8 +119,10 @@ The policy is served at `/privacy` and its contact details live in one constant,
 `support@opengrants.io` (which is also the Reply-To on outbound mail) and the Folsom postal
 address the CCPA requires.
 
-The policy makes specific negative claims — no analytics, one cookie, two service providers,
-no sale or sharing, no request logs. Each is true of the code today and each is checkable.
+The policy makes specific claims — Google Analytics 4 for aggregate traffic, a session
+cookie after sign-in, analytics cookies from Google, three service providers, no sale or
+sharing for advertising, no request logs, and no record of EIN lookups stored on our side.
+Each is true of the code today and each is checkable.
 **Re-read it against the code before adding any dependency that talks to a third party**, and
 before turning invocation logging back on in `wrangler.jsonc`. A policy that describes a
 product you no longer have is worse than none.

@@ -5,9 +5,13 @@
  * framework. That is not minimalism for its own sake: this page exists to be read by
  * crawlers and language models, and every byte of JavaScript between them and the facts is
  * pure cost. It also means no layout shift, because the page is fully formed at first paint.
+ *
+ * The one script every HTML page loads is Google Analytics 4, for aggregate traffic counts.
+ * JSON, robots, sitemap and llms.txt never go through this layout, so they stay script-free.
  */
 
 import type { FC, PropsWithChildren } from "hono/jsx";
+import { GA_GTAG_INLINE, GA_GTAG_SRC } from "../analytics";
 
 export const SITE = "check.opengrants.io";
 export const REPO = "https://github.com/egeria-corporation/grantcheck";
@@ -310,6 +314,12 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       ) : null}
+      {/* Google tag (gtag.js) — OpenGrants GA4 property G-3PL114JXKN. */}
+      <script async src={GA_GTAG_SRC} />
+      <script
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: authored GA4 bootstrap, never user input.
+        dangerouslySetInnerHTML={{ __html: GA_GTAG_INLINE }}
+      />
     </head>
     <body>
       <header class="site">

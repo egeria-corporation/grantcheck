@@ -10,21 +10,22 @@
  *
  * Everything the template includes to describe a commercial SaaS product is **removed**
  * rather than left in and softened — advertising partners, payment processors, social login,
- * analytics, interest-based advertising, AI training on user data, mobile geolocation,
- * publicly visible profiles. This site does none of those things, and a policy that reserves
- * rights we do not exercise is not caution, it is a false description of the product. It
- * would also flatly contradict what the sign-in page promises, which is the one thing a
- * privacy policy must never do.
+ * interest-based advertising, AI training on user data, mobile geolocation, publicly visible
+ * profiles. This site does none of those things, and a policy that reserves rights we do not
+ * exercise is not caution, it is a false description of the product. It would also flatly
+ * contradict what the sign-in page promises, which is the one thing a privacy policy must
+ * never do.
  *
- * The negative claims here are therefore load-bearing and must be checked against the code
- * before each change. As of this writing the site makes exactly one outbound request, to
- * Resend, to send mail; there is no analytics of any kind; there is one cookie; and Worker
- * invocation logging is switched off in wrangler.jsonc precisely so that "we do not keep a
- * record of which organizations were looked up" is true at the infrastructure level rather
- * than merely intended.
+ * The claims here are therefore load-bearing and must be checked against the code before
+ * each change. As of this writing the HTML pages load Google Analytics 4 (measurement ID
+ * G-3PL114JXKN) for aggregate traffic and usage analytics; the site still makes an outbound
+ * request to Resend to send mail; Worker invocation logging is switched off in wrangler.jsonc
+ * so that we keep no request log of which organizations were looked up; and a single EIN
+ * lookup still needs no account.
  */
 
 import type { FC } from "hono/jsx";
+import { GA_MEASUREMENT_ID } from "../analytics";
 import { Page, REPO } from "./layout";
 
 /**
@@ -48,7 +49,7 @@ export const PRIVACY_CONTACT = {
   region: "CA",
   postalCode: "95630",
   country: "USA",
-  effective: "2026-09-01",
+  effective: "2026-12-28",
 };
 
 const Updated: FC = () => (
@@ -60,7 +61,7 @@ const Updated: FC = () => (
 export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
   <Page
     title="Privacy policy — grantcheck"
-    description="What check.opengrants.io collects, what it does not, and how to delete it. One cookie, two service providers, no analytics, no tracking, no sale of personal information."
+    description="What check.opengrants.io collects, what it does not, and how to delete it. Google Analytics 4 for aggregate traffic, a session cookie after sign-in, no sale of personal information."
     canonical={canonical}
   >
     <h1 style="margin-top:44px">Privacy policy</h1>
@@ -76,11 +77,13 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
     <div class="note prose">
       <p style="margin:0 0 10px">
         <strong>The short version.</strong> You can use most of this site without giving us
-        anything. Reading a report needs no account, and we do not record which organizations are
-        looked up. If you sign in, we hold your name, your email address, and the list of
-        organizations you chose to save — nothing else. There is no tracking of any kind, we never
-        sell or share your information, and one button on your account page deletes all of it
-        immediately.
+        anything. Reading a report needs no account. We do not store a record of which organizations
+        you looked up in our own database, and request logging is switched off. This site uses
+        Google Analytics 4 (measurement ID {GA_MEASUREMENT_ID}) for aggregate traffic and usage
+        analytics. If you sign in, we hold your name, your email address, and the list of
+        organizations you chose to save. We use that email only to send sign-in links and the
+        monitoring alerts you asked for. We never sell your information, and one button on your
+        account page deletes the account immediately.
       </p>
       <p style="margin:0">
         If you would rather give us nothing at all, <a href={REPO}>the command-line tool</a> does
@@ -104,7 +107,9 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       </li>
       <li>
         <strong>opengrants.io is a separate service</strong> operated under its own privacy policy.
-        Signing in here does not create an account there, and we do not send your information to it.
+        Signing in here does not create an account there. Both sites use the same Google Analytics 4
+        property, so a visit that continues from opengrants.io to this site can be counted as one
+        session.
       </li>
       <li>
         <strong>Sites we link to are not covered.</strong> The IRS, ProPublica, SAM.gov and others
@@ -154,6 +159,27 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       we cannot produce one for a past date, because it was never written.
     </p>
 
+    <h3>Analytics</h3>
+    <p class="prose">
+      This site uses <strong>Google Analytics 4</strong> (measurement ID{" "}
+      <span class="mono">{GA_MEASUREMENT_ID}</span>) to count visits and see, in aggregate, how the
+      site is used. Google Analytics loads on the HTML pages of check.opengrants.io. It does not
+      load on the JSON API, robots.txt, the sitemaps, or llms.txt.
+    </p>
+    <p class="prose">
+      Google Analytics receives standard page-view data: the page URL, the referring page, the
+      browser and device type, and an approximate location derived from the IP address. On a report
+      page the URL includes the EIN, so Google receives that URL as part of the page view. We use
+      the reports Google produces in aggregate. We do not use Analytics to build advertising
+      profiles, and we do not send Google your name, your email address, or your saved roster.
+    </p>
+    <p class="prose">
+      Google processes this data under{" "}
+      <a href="https://policies.google.com/privacy">Google&rsquo;s privacy policy</a>. You can block
+      the Analytics script or cookies in your browser; the reports, explainers and JSON API still
+      work.
+    </p>
+
     <h3>What we do not collect</h3>
     <p class="prose">
       These are not reservations of rights we might exercise later. They are descriptions of what
@@ -161,19 +187,17 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
     </p>
     <ul class="plain prose">
       <li>
-        <strong>No analytics.</strong> No Google Analytics, no product analytics, no pixels, no
-        clear GIFs, no beacons, no session recording, no heatmaps.
-      </li>
-      <li>
-        <strong>No third-party scripts.</strong> The pages load no JavaScript from anyone else, and
-        in fact load almost no JavaScript at all.
-      </li>
-      <li>
         <strong>No advertising.</strong> We run none, we work with no advertising partners, and we
-        do not build or buy audience segments.
+        do not build or buy audience segments. Google Analytics is used for aggregate traffic
+        measurement, not for ads.
       </li>
       <li>
-        <strong>No tracking cookies, and no cross-site tracking.</strong> See Cookies below.
+        <strong>No session recording and no heatmaps.</strong> We do not record mouse movement,
+        keystrokes, or page recordings.
+      </li>
+      <li>
+        <strong>No advertising cookies, and no sale of personal information.</strong> See Cookies
+        below.
       </li>
       <li>
         <strong>No payment information.</strong> The Service is free and there is nothing to buy, so
@@ -183,8 +207,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
         <strong>No social login</strong> and no connections to social platforms.
       </li>
       <li>
-        <strong>No location data</strong> beyond the country-level information inherent in an IP
-        address, which we do not store.
+        <strong>No precise location data.</strong> We do not ask for GPS or device location.
+        Cloudflare and Google Analytics may derive an approximate location from the IP address in
+        order to deliver the page or to report aggregate traffic. We do not store that location in
+        our own database.
       </li>
       <li>
         <strong>No sensitive personal information</strong> as defined by state privacy laws. We do
@@ -201,7 +227,8 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
 
     <h2>Cookies</h2>
     <p class="prose">
-      The Service sets <strong>one</strong> cookie, and only after you sign in:
+      The Service sets a session cookie after you sign in, and Google Analytics sets cookies on HTML
+      pages for every visitor:
     </p>
     <table class="checks">
       <thead>
@@ -222,16 +249,32 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
           </td>
           <td class="asof">30 days</td>
         </tr>
+        <tr>
+          <td class="label mono">_ga</td>
+          <td>
+            Set by Google Analytics to distinguish visitors for aggregate traffic counts. It holds a
+            random identifier, not your name or email address.
+          </td>
+          <td class="asof">2 years</td>
+        </tr>
+        <tr>
+          <td class="label mono">_ga_{GA_MEASUREMENT_ID.slice(2)}</td>
+          <td>
+            Set by Google Analytics to keep session state for measurement ID {GA_MEASUREMENT_ID}.
+          </td>
+          <td class="asof">2 years</td>
+        </tr>
       </tbody>
     </table>
     <p class="prose">
-      That cookie is strictly necessary: without it, signing in cannot work. There are no analytics,
-      advertising or preference cookies, which is why this site shows no cookie consent banner —
-      there is nothing to consent to. Signing out deletes it.
+      The <span class="mono">gc_session</span> cookie is strictly necessary: without it, signing in
+      cannot work. Signing out deletes it. The Google Analytics cookies are used for aggregate
+      traffic measurement. There are no advertising or preference cookies. You can block or clear
+      cookies in your browser.
     </p>
 
     <h2>How we use personal information</h2>
-    <p class="prose">We use it for three purposes, and no others:</p>
+    <p class="prose">We use account information for three purposes, and no others:</p>
     <ul class="plain prose">
       <li>
         <strong>To sign you in.</strong> Sending the link, and keeping you signed in afterwards.
@@ -251,6 +294,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       our users, and the public from fraud, abuse or security threats.
     </p>
     <p class="prose">
+      Separately, Google Analytics measures aggregate traffic and usage on the HTML pages, as
+      described above. That measurement does not use your account email or roster.
+    </p>
+    <p class="prose">
       <strong>We do not send marketing email.</strong> The only messages you will receive are your
       sign-in links and the monitoring alerts you asked for. There is no newsletter and no
       promotional list.
@@ -258,7 +305,7 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
 
     <h2>How we share personal information</h2>
     <p class="prose">
-      We use two service providers, and they are the only third parties that receive anything:
+      We use three service providers, and they are the only third parties that receive anything:
     </p>
     <table class="checks">
       <thead>
@@ -282,6 +329,16 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
           </td>
           <td>Your email address and the content of the message</td>
           <td>Delivering sign-in links and monitoring alerts</td>
+        </tr>
+        <tr>
+          <td class="label">
+            <a href="https://policies.google.com/privacy">Google Analytics</a>
+          </td>
+          <td>
+            Page URL, referrer, browser and device type, and approximate location derived from the
+            IP address
+          </td>
+          <td>Aggregate traffic and usage analytics (measurement ID {GA_MEASUREMENT_ID})</td>
         </tr>
       </tbody>
     </table>
@@ -333,6 +390,14 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
             Retained briefly by our email provider under its own policy, as delivery requires.
           </td>
         </tr>
+        <tr>
+          <td class="label">Google Analytics cookies</td>
+          <td>Up to 2 years, unless you clear them sooner. See Cookies above.</td>
+        </tr>
+        <tr>
+          <td class="label">Google Analytics reports</td>
+          <td>Retained by Google under its own analytics data-retention settings and policy.</td>
+        </tr>
       </tbody>
     </table>
 
@@ -363,13 +428,14 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
         Alerts stop when you empty your roster or delete your account.
       </li>
       <li>
-        <strong>Cookies.</strong> Your browser can block or clear the one cookie we set; you will be
-        signed out.
+        <strong>Cookies.</strong> Your browser can block or clear cookies. Blocking the session
+        cookie signs you out. Blocking the Google Analytics cookies stops that measurement; the rest
+        of the site still works.
       </li>
       <li>
-        <strong>Do Not Track and Global Privacy Control.</strong> We do not track you across sites
-        and do not sell or share personal information, so there is nothing for these signals to
-        switch off. We honour them regardless.
+        <strong>Do Not Track and Global Privacy Control.</strong> We do not sell personal
+        information and we do not share it for cross-context behavioural advertising. Google
+        Analytics still loads on HTML pages unless you block it in your browser.
       </li>
       <li>
         <strong>Declining to give us anything.</strong> Reports, the explainers and the JSON API
@@ -446,6 +512,13 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
           <td>Hosting provider</td>
           <td>No</td>
         </tr>
+        <tr>
+          <td class="label">Page URL, referrer, browser, approximate location</td>
+          <td>Internet or other electronic network activity</td>
+          <td>Aggregate traffic and usage analytics</td>
+          <td>Google Analytics</td>
+          <td>No</td>
+        </tr>
       </tbody>
     </table>
     <p class="prose">
@@ -507,7 +580,8 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       in <a href={`${REPO}/commits/main/site/src/views/privacy.tsx`}>the public git history</a> —
       you do not have to take our word for what it used to say. If we ever make a change that
       materially reduces the protections described here, we will say so prominently rather than
-      quietly changing the date.
+      quietly changing the date. Adding Google Analytics 4 is one such change: the site previously
+      stated that it used no analytics.
     </p>
 
     <h2>How to contact us</h2>

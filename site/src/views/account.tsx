@@ -82,8 +82,9 @@ export const Join: FC<{ next?: string; error?: string; email?: string }> = ({
         added to the automatic revocation file, we have to know where to write.
       </li>
       <li>
-        <strong>There is no tracking.</strong> No analytics, no pixels, no third-party scripts — on
-        this page or any other.
+        <strong>The address is not used for marketing.</strong> We use it only to send your sign-in
+        link and the monitoring alerts you asked for. Aggregate traffic on this site is measured
+        with Google Analytics; that measurement does not use your email address.
       </li>
       <li>
         <strong>We never sell or share it.</strong> The only mail we send is your sign-in link and
