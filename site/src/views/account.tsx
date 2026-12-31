@@ -8,9 +8,11 @@
 
 import type { FC, PropsWithChildren } from "hono/jsx";
 import { AGENTS_EMAIL, CONSULTANTS_URL, portfolioCounts, portfolioSummaryLine } from "../handoff";
+import { houseCardFor } from "../placements";
 import type { Check, Report } from "../report";
 import { formatEin, verdictLabel } from "../report";
 import { Disclosure, Page, REPO } from "./layout";
+import { HouseSponsor } from "./placements";
 
 export type RosterRow = {
   ein: string;
@@ -247,6 +249,8 @@ export const Roster: FC<{
         </p>
       )}
 
+      <HouseSponsor card={houseCardFor({ page: "roster", path: "/roster" })} />
+
       <Disclosure />
     </Shell>
   );
@@ -377,6 +381,8 @@ export const Bulk: FC<{
         </p>
       </>
     ) : null}
+
+    <HouseSponsor card={houseCardFor({ page: "bulk", path: "/bulk" })} />
 
     <Disclosure />
   </Shell>

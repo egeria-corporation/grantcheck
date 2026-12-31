@@ -12,7 +12,9 @@ import { getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { FAVICON_ICO, OG_PNG } from "./assets";
 import { SESSION_COOKIE, accountForSession } from "./auth";
+import { renderBadgeSvg } from "./badge";
 import { purgeExpired, runMonitoring } from "./monitor";
+import { previewOpportunities } from "./opportunities";
 import type { OrgRow, Vintage } from "./report";
 import { buildReport, formatEin, normalizeEin } from "./report";
 import type { Bindings } from "./routes/account";
@@ -142,9 +144,25 @@ app.get("/ein/:ein", async (c) => {
     c.header("Cache-Control", ENTITY_CACHE);
     c.header("X-Index-Vintage", versionOf(v));
     const report = buildReport(row, ein, v, new Date());
+    const opportunities =
+      report.readiness === "ready"
+        ? await previewOpportunities({
+            env: c.env,
+            state: report.organization?.state,
+            ntee: report.organization?.ntee_code,
+          })
+        : [];
     // Stub pages stay HTTP 200 so a direct EIN lookup still works, but they are not
     // indexable: missing-from-BMF rows render mostly "Not checked".
-    return c.html(<Entity report={report} canonical={canonical} noindex={!isIndexableOrg(row)} />);
+    return c.html(
+      <Entity
+        report={report}
+        canonical={canonical}
+        noindex={!isIndexableOrg(row)}
+        inBmf={row.in_bmf === 1}
+        opportunities={opportunities}
+      />,
+    );
   } catch {
     return unavailable(c);
   }
@@ -180,6 +198,7 @@ app.get("/search", async (c) => {
       canonical={canonicalUrl(c, "/search")}
       noindex
       heading={q ? `Organizations matching “${q}”` : "Find an EIN"}
+      placement={{ page: "other", path: "/search" }}
     >
       {rows.length === 0 ? (
         <p class="prose">
@@ -224,7 +243,12 @@ app.get("/data", async (c) => {
   const v = await vintages(c.env.DB).catch(() => ({}) as Record<string, Vintage>);
   c.header("Cache-Control", STATIC_CACHE);
   return c.html(
-    <Data title="The data" canonical={canonicalUrl(c, "/data")} heading="What is in the index">
+    <Data
+      title="The data"
+      canonical={canonicalUrl(c, "/data")}
+      heading="What is in the index"
+      placement={{ page: "data", path: "/data" }}
+    >
       <p class="prose">
         Everything on this site derives from public IRS bulk datasets. Nothing is proprietary,
         nothing is inferred silently, and the whole pipeline is open source.
@@ -345,6 +369,35 @@ app.get("/:file{sitemap-[0-9]+\\.xml}", async (c) => {
     c.header("Cache-Control", ENTITY_CACHE);
     c.header("X-Index-Vintage", versionOf(v));
     return c.body(entitySitemap(origin(c), eins, lastmodOf(v)), 200, SITEMAP_XML);
+  } catch {
+    return unavailable(c);
+  }
+});
+
+app.get("/badge/:file", async (c) => {
+  const file = c.req.param("file");
+  const wantsSvg = file.endsWith(".svg");
+  const raw = wantsSvg ? file.slice(0, -4) : file;
+  const ein = normalizeEin(raw);
+  if (!ein) return c.notFound();
+  const canonicalFile = `${formatEin(ein)}.svg`;
+  if (!wantsSvg || file !== canonicalFile) {
+    return c.redirect(`/badge/${canonicalFile}`, 301);
+  }
+  try {
+    const v = await vintages(c.env.DB);
+    const row = await c.env.DB.prepare("SELECT * FROM organization WHERE ein = ?")
+      .bind(ein)
+      .first<OrgRow>();
+    if (!row) return c.notFound();
+    const report = buildReport(row, ein, v, new Date());
+    if (report.readiness !== "ready") return c.notFound();
+    c.header("Cache-Control", ENTITY_CACHE);
+    c.header("X-Index-Vintage", versionOf(v));
+    c.header("X-Robots-Tag", "noindex, nofollow");
+    return c.body(renderBadgeSvg(report), 200, {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+    });
   } catch {
     return unavailable(c);
   }

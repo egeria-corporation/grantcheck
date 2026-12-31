@@ -15,6 +15,8 @@
 
 import type { FC } from "hono/jsx";
 import { AGENTS_EMAIL, AGENTS_URL, isCurrentlyRevoked, snapshotMailto } from "../handoff";
+import type { OpportunityPreview } from "../opportunities";
+import { houseCardFor, houseCardForReport } from "../placements";
 import type { Check, Report } from "../report";
 import { DATASET_NAMES, VERDICT_LABEL } from "../report";
 import {
@@ -29,6 +31,7 @@ import {
   stateGrantPage,
 } from "../seo";
 import { Disclosure, Page } from "./layout";
+import { BadgeShare, HouseSponsor, NewsletterStrip, OpportunityPreviewStrip } from "./placements";
 
 const GROUPS: Array<[string, string]> = [
   ["tax_exemption", "Tax exemption"],
@@ -167,17 +170,20 @@ function nextSteps(report: Report) {
   return links.slice(0, 4);
 }
 
-export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }> = ({
-  report,
-  canonical,
-  noindex,
-}) => {
+export const Entity: FC<{
+  report: Report;
+  canonical: string;
+  noindex?: boolean;
+  inBmf?: boolean;
+  opportunities?: OpportunityPreview[];
+}> = ({ report, canonical, noindex, inBmf = true, opportunities = [] }) => {
   const org = report.organization;
   const name = org?.name ?? `EIN ${report.ein}`;
   const where = [org?.city, org?.state].filter(Boolean).join(", ");
   const lede = summary(report);
   const origin = originOf(canonical);
   const related = nextSteps(report);
+  const card = houseCardForReport(report, { inBmf, canonicalPath: `/ein/${report.ein}` });
 
   return (
     <Page
@@ -186,6 +192,7 @@ export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }
       canonical={canonical}
       noindex={noindex}
       jsonApiHref={`/api/check/${report.ein}`}
+      wide
       jsonLd={[
         jsonLd(report, canonical),
         breadcrumbList(origin, [
@@ -209,60 +216,77 @@ export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }
       {/* The self-contained, quotable paragraph. */}
       <p class="lede prose">{lede}</p>
 
-      {GROUPS.map(([group, title]) => {
-        const members = report.checks.filter((c) => c.group === group);
-        if (members.length === 0) return null;
-        return (
-          <>
-            <h2>{title}</h2>
-            <table class="checks">
-              <thead>
-                <tr>
-                  {/* The cell text already says OK / Attention / Problem, so a visible
+      <div class="page-rail">
+        <div>
+          {GROUPS.map(([group, title]) => {
+            const members = report.checks.filter((c) => c.group === group);
+            if (members.length === 0) return null;
+            return (
+              <>
+                <h2>{title}</h2>
+                <table class="checks">
+                  <thead>
+                    <tr>
+                      {/* The cell text already says OK / Attention / Problem, so a visible
                       header here only collides with the next column. */}
-                  <th class="status">
-                    <span class="sr">Status</span>
-                  </th>
-                  <th>Check</th>
-                  <th>Finding</th>
-                  <th>As of</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((check) => (
-                  <tr>
-                    <StatusCell check={check} />
-                    <td class="label">
-                      <a href={`/checks/${check.id}`}>{check.label}</a>
-                    </td>
-                    <td>
-                      {check.value ?? ""}
-                      {check.status === "warn" || check.status === "fail" ? (
-                        <p class="detail">{check.detail}</p>
-                      ) : null}
-                    </td>
-                    <td class="asof">
-                      {check.vintage ? (
-                        <time datetime={check.vintage.published}>{check.vintage.published}</time>
-                      ) : (
-                        ""
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        );
-      })}
+                      <th class="status">
+                        <span class="sr">Status</span>
+                      </th>
+                      <th>Check</th>
+                      <th>Finding</th>
+                      <th>As of</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {members.map((check) => (
+                      <tr>
+                        <StatusCell check={check} />
+                        <td class="label">
+                          <a href={`/checks/${check.id}`}>{check.label}</a>
+                        </td>
+                        <td>
+                          {check.value ?? ""}
+                          {check.status === "warn" || check.status === "fail" ? (
+                            <p class="detail">{check.detail}</p>
+                          ) : null}
+                        </td>
+                        <td class="asof">
+                          {check.vintage ? (
+                            <time datetime={check.vintage.published}>
+                              {check.vintage.published}
+                            </time>
+                          ) : (
+                            ""
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            );
+          })}
 
-      {report.notes.length > 0 ? (
-        <div class="note">
-          {report.notes.map((n) => (
-            <p style="margin:0">{n}</p>
-          ))}
+          {report.notes.length > 0 ? (
+            <div class="note">
+              {report.notes.map((n) => (
+                <p style="margin:0">{n}</p>
+              ))}
+            </div>
+          ) : null}
         </div>
+        <HouseSponsor card={card} verdict={report.readiness} />
+      </div>
+
+      {report.readiness === "ready" ? (
+        <OpportunityPreviewStrip
+          state={org?.state}
+          rows={opportunities}
+          verdict={report.readiness}
+        />
       ) : null}
+
+      {report.readiness === "ready" ? <BadgeShare ein={report.ein} origin={origin} /> : null}
 
       <WhereToGoNext report={report} canonical={canonical} related={related} />
 
@@ -287,6 +311,8 @@ export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }
         ))}
         . <a href={`/api/check/${report.ein}`}>This report as JSON</a>.
       </p>
+
+      <NewsletterStrip verdict={report.readiness} />
 
       <Disclosure />
     </Page>
@@ -355,62 +381,72 @@ export const NotFound: FC<{ ein: string; canonical: string; invalid?: boolean }>
   ein,
   canonical,
   invalid,
-}) => (
-  <Page
-    title={clip(
-      invalid ? "Not a valid EIN — grantcheck" : `EIN ${ein} is not in the index — grantcheck`,
-      TITLE_MAX,
-    )}
-    description={clip(
-      invalid
-        ? "That value is not a nine-digit Employer Identification Number."
-        : `No organization with EIN ${ein} appears in the published IRS datasets.`,
-      DESCRIPTION_MAX,
-    )}
-    canonical={canonical}
-    // Absent and invalid EINs must not become a crawlable URL space.
-    robots="noindex, nofollow"
-  >
-    <h1 style="margin-top:40px">{invalid ? "Not a valid EIN" : "Not in the index"}</h1>
-    <p class="identity">
-      <span class="ein">{invalid ? ein : `EIN ${ein}`}</span>
-    </p>
-    <p class="lede prose">
-      {invalid
-        ? "Expected nine digits, with or without a hyphen, for example 27-1067272."
-        : "That is a well-formed EIN, and no organization with it appears in the IRS datasets this site publishes. That is a real answer rather than an error."}
-    </p>
-    {invalid ? (
-      <p class="prose">
-        <a href="/">Try another EIN</a>.
+}) => {
+  const card = houseCardFor({
+    page: "ein_missing",
+    ein,
+    verdict: "not_found",
+    inBmf: false,
+  });
+  return (
+    <Page
+      title={clip(
+        invalid ? "Not a valid EIN — grantcheck" : `EIN ${ein} is not in the index — grantcheck`,
+        TITLE_MAX,
+      )}
+      description={clip(
+        invalid
+          ? "That value is not a nine-digit Employer Identification Number."
+          : `No organization with EIN ${ein} appears in the published IRS datasets.`,
+        DESCRIPTION_MAX,
+      )}
+      canonical={canonical}
+      // Absent and invalid EINs must not become a crawlable URL space.
+      robots="noindex, nofollow"
+    >
+      <h1 style="margin-top:40px">{invalid ? "Not a valid EIN" : "Not in the index"}</h1>
+      <p class="identity">
+        <span class="ein">{invalid ? ein : `EIN ${ein}`}</span>
       </p>
-    ) : (
-      <>
-        <h2>Why an organization can be legitimately absent</h2>
-        <ul class="plain prose">
-          <li>
-            <strong>Churches and their integrated auxiliaries</strong> are exempt without applying
-            and are largely absent from the Business Master File.
-          </li>
-          <li>
-            <strong>Government instrumentalities</strong> — school districts, tribal governments,
-            public hospitals — are exempt under different provisions.
-          </li>
-          <li>
-            <strong>Recently recognized organizations</strong> take a monthly cycle or two to
-            appear.
-          </li>
-          <li>
-            <strong>Some EIN prefixes were never issued.</strong> Ten of the hundred possible
-            two-digit prefixes have no organizations at all.
-          </li>
-        </ul>
+      <p class="lede prose">
+        {invalid
+          ? "Expected nine digits, with or without a hyphen, for example 27-1067272."
+          : "That is a well-formed EIN, and no organization with it appears in the IRS datasets this site publishes. That is a real answer rather than an error."}
+      </p>
+      {invalid ? (
         <p class="prose">
-          Check the <a href="https://apps.irs.gov/app/eos/">IRS Tax Exempt Organization Search</a>{" "}
-          directly before concluding anything, and <a href="/">try another EIN</a>.
+          <a href="/">Try another EIN</a>.
         </p>
-      </>
-    )}
-    <Disclosure />
-  </Page>
-);
+      ) : (
+        <>
+          <h2>Why an organization can be legitimately absent</h2>
+          <ul class="plain prose">
+            <li>
+              <strong>Churches and their integrated auxiliaries</strong> are exempt without applying
+              and are largely absent from the Business Master File.
+            </li>
+            <li>
+              <strong>Government instrumentalities</strong> — school districts, tribal governments,
+              public hospitals — are exempt under different provisions.
+            </li>
+            <li>
+              <strong>Recently recognized organizations</strong> take a monthly cycle or two to
+              appear.
+            </li>
+            <li>
+              <strong>Some EIN prefixes were never issued.</strong> Ten of the hundred possible
+              two-digit prefixes have no organizations at all.
+            </li>
+          </ul>
+          <p class="prose">
+            Check the <a href="https://apps.irs.gov/app/eos/">IRS Tax Exempt Organization Search</a>{" "}
+            directly before concluding anything, and <a href="/">try another EIN</a>.
+          </p>
+        </>
+      )}
+      {invalid ? null : <HouseSponsor card={card} verdict="not_found" />}
+      {invalid ? null : <NewsletterStrip verdict="not_found" />}
+      <Disclosure />
+    </Page>
+  );
+};

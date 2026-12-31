@@ -12,6 +12,7 @@
 
 import type { FC, PropsWithChildren } from "hono/jsx";
 import { GA_GTAG_INLINE, GA_GTAG_SRC } from "../analytics";
+import { NetworkStrip, PLACEMENT_CSS, PLACEMENT_SCRIPT } from "./placements";
 
 export const SITE = "check.opengrants.io";
 export const REPO = "https://github.com/egeria-corporation/grantcheck";
@@ -205,6 +206,7 @@ table.checks td.asof { width: 1%; white-space: nowrap; color: var(--muted); font
 
 footer.site { border-top: 1px solid var(--line); margin-top: 56px; padding: 28px 0 56px; font-size: 14.5px; color: var(--muted); }
 footer.site .wrap { display: flex; gap: 24px; flex-wrap: wrap; align-items: baseline; }
+.wrap.wide { max-width: 1120px; }
 footer.site nav { display: flex; gap: 18px; flex-wrap: wrap; }
 footer.site a { color: var(--ink-soft); }
 .spacer { margin-left: auto; }
@@ -278,6 +280,7 @@ button.link:hover { color: var(--accent); filter: none; }
 address.postal { font-style: normal; margin: 6px 0 0 0; line-height: 1.55; color: var(--ink-soft); }
 
 .formok { border-left: 3px solid var(--pass); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; font-size: 15px; max-width: var(--measure); }
+${PLACEMENT_CSS}
 `;
 
 export type RobotsDirective = "noindex, follow" | "noindex, nofollow";
@@ -290,6 +293,7 @@ export type HeadProps = {
   robots?: RobotsDirective;
   jsonLd?: unknown;
   jsonApiHref?: string;
+  wide?: boolean;
 };
 
 export const Page: FC<PropsWithChildren<HeadProps>> = ({
@@ -300,12 +304,14 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
   robots,
   jsonLd,
   jsonApiHref,
+  wide,
   children,
 }) => {
   const robotsContent = robots ?? (noindex ? "noindex, follow" : undefined);
   const origin = canonical ? new URL(canonical).origin : `https://${SITE}`;
   const image = `${origin}/og.png`;
   const blocks = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
+  const wrap = wide ? "wrap wide" : "wrap";
   return (
     <html lang="en">
       <head>
@@ -340,10 +346,14 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
           // biome-ignore lint/security/noDangerouslySetInnerHtml: authored GA4 bootstrap, never user input.
           dangerouslySetInnerHTML={{ __html: GA_GTAG_INLINE }}
         />
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: authored click tracking, never user input.
+          dangerouslySetInnerHTML={{ __html: PLACEMENT_SCRIPT }}
+        />
       </head>
       <body>
         <header class="site">
-          <div class="wrap">
+          <div class={wrap}>
             <a class="brand" href="/">
               grantcheck
             </a>
@@ -358,9 +368,9 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
             </nav>
           </div>
         </header>
-        <main class="wrap">{children}</main>
+        <main class={wrap}>{children}</main>
         <footer class="site">
-          <div class="wrap">
+          <div class={wrap}>
             <span>
               Built by Egeria Corporation · sponsored by{" "}
               <a href="https://opengrants.io">OpenGrants</a>
@@ -371,6 +381,7 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
               <a href="/llms.txt">llms.txt</a>
               <a href={jsonApiHref ?? "/api/check/27-1067272"}>JSON API</a>
             </nav>
+            <NetworkStrip />
           </div>
         </footer>
       </body>

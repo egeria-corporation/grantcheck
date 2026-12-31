@@ -81,10 +81,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
         anything. Reading a report needs no account. We do not store a record of which organizations
         you looked up in our own database, and request logging is switched off. This site uses
         Google Analytics 4 (measurement ID {GA_MEASUREMENT_ID}) for aggregate traffic and usage
-        analytics. If you sign in, we hold your name, your email address, and the list of
-        organizations you chose to save. We use that email only to send sign-in links and the
-        monitoring alerts you asked for. We never sell your information, and one button on your
-        account page deletes the account immediately.
+        analytics, including clicks on labeled OpenGrants placements. If you sign in, we hold your
+        name, your email address, and the list of organizations you chose to save. We use that email
+        only to send sign-in links and the monitoring alerts you asked for. We never sell your
+        information, and one button on your account page deletes the account immediately.
       </p>
       <p style="margin:0">
         If you would rather give us nothing at all, <a href={REPO}>the command-line tool</a> does
@@ -165,14 +165,20 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       This site uses <strong>Google Analytics 4</strong> (measurement ID{" "}
       <span class="mono">{GA_MEASUREMENT_ID}</span>) to count visits and see, in aggregate, how the
       site is used. Google Analytics loads on the HTML pages of check.opengrants.io. It does not
-      load on the JSON API, robots.txt, the sitemaps, or llms.txt.
+      load on the JSON API, robots.txt, the sitemaps, llms.txt, CSV exports, badge SVG files, or
+      plain-text error responses.
     </p>
     <p class="prose">
       Google Analytics receives standard page-view data: the page URL, the referring page, the
       browser and device type, and an approximate location derived from the IP address. On a report
-      page the URL includes the EIN, so Google receives that URL as part of the page view. We use
-      the reports Google produces in aggregate. We do not use Analytics to build advertising
-      profiles, and we do not send Google your name, your email address, or your saved roster.
+      page the URL includes the EIN, so Google receives that URL as part of the page view. When you
+      click a labeled OpenGrants placement on an HTML page — the house card, an opportunity preview
+      row, the Funding Friday sign-up line, a network footer link, or a badge copy button — the page
+      sends a Google Analytics event named for that action, with the placement, the destination
+      product, and, where it applies, the readiness verdict. Those events do not include your name,
+      email address, or roster. We use the reports Google produces in aggregate. We do not use
+      Analytics to build advertising profiles, and we do not send Google your name, your email
+      address, or your saved roster.
     </p>
     <p class="prose">
       Google processes this data under{" "}
@@ -188,9 +194,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
     </p>
     <ul class="plain prose">
       <li>
-        <strong>No advertising.</strong> We run none, we work with no advertising partners, and we
-        do not build or buy audience segments. Google Analytics is used for aggregate traffic
-        measurement, not for ads.
+        <strong>No third-party advertising.</strong> We work with no advertising partners and we do
+        not build or buy audience segments. HTML pages may show one labeled first-party card
+        pointing at another OpenGrants product, plus a short network footer. Google Analytics is
+        used for aggregate traffic and placement-click measurement, not for ads.
       </li>
       <li>
         <strong>No session recording and no heatmaps.</strong> We do not record mouse movement,
@@ -299,9 +306,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
       described above. That measurement does not use your account email or roster.
     </p>
     <p class="prose">
-      <strong>We do not send marketing email.</strong> The only messages you will receive are your
-      sign-in links and the monitoring alerts you asked for. There is no newsletter and no
-      promotional list.
+      <strong>We do not send marketing email.</strong> The only messages you will receive from this
+      site are your sign-in links and the monitoring alerts you asked for. Some HTML pages link to
+      the OpenGrants Funding Friday sign-up on opengrants.io; that list is not operated here, and
+      following the link does not add your address to anything we store.
     </p>
 
     <h2>How we share personal information</h2>
@@ -339,7 +347,10 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
             Page URL, referrer, browser and device type, and approximate location derived from the
             IP address
           </td>
-          <td>Aggregate traffic and usage analytics (measurement ID {GA_MEASUREMENT_ID})</td>
+          <td>
+            Aggregate traffic, usage analytics, and placement-click events (measurement ID{" "}
+            {GA_MEASUREMENT_ID})
+          </td>
         </tr>
       </tbody>
     </table>
@@ -516,7 +527,7 @@ export const Privacy: FC<{ canonical: string }> = ({ canonical }) => (
         <tr>
           <td class="label">Page URL, referrer, browser, approximate location</td>
           <td>Internet or other electronic network activity</td>
-          <td>Aggregate traffic and usage analytics</td>
+          <td>Aggregate traffic, usage analytics, and placement-click events</td>
           <td>Google Analytics</td>
           <td>No</td>
         </tr>

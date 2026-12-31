@@ -11,8 +11,10 @@
  */
 
 import type { FC } from "hono/jsx";
+import { houseCardFor } from "../placements";
 import { DESCRIPTION_MAX, TITLE_MAX, clip } from "../seo";
 import { DISCLOSURE, Page, REPO } from "./layout";
+import { HouseSponsor } from "./placements";
 
 const TITLE = clip("grantcheck — federal grant readiness by EIN", TITLE_MAX);
 const DESCRIPTION = clip(
@@ -251,6 +253,8 @@ export const Landing: FC<{ canonical: string; vintage?: string; signedIn?: boole
         datasets. <a href="/data">What is in it</a>.
       </p>
     ) : null}
+
+    <HouseSponsor card={houseCardFor({ page: "landing", path: "/" })} />
 
     <p class="disclosure">{DISCLOSURE}</p>
   </Page>
