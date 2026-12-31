@@ -164,3 +164,14 @@ def test_ingest_workflow_fails_loudly_and_runs_monthly() -> None:
     assert "--silent" not in workflow
     assert "dataset_vintage" in workflow or "apply_d1_import.py" in workflow
     assert "gh release upload" not in workflow
+    assert "pnpm@10.33.4" in workflow
+
+
+def test_pnpm_allows_required_dependency_builds() -> None:
+    workspace = (Path(__file__).resolve().parents[1] / "site/pnpm-workspace.yaml").read_text()
+    assert '"@biomejs/biome": set this to true or false' not in workspace
+    assert '"@biomejs/biome": true' in workspace
+    assert "esbuild: true" in workspace
+    assert "workerd: true" in workspace
+    package = (Path(__file__).resolve().parents[1] / "site/package.json").read_text()
+    assert '"packageManager": "pnpm@10.33.4"' in package
