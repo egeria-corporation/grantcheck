@@ -96,6 +96,15 @@ def test_prune_and_fts_cover_every_ein_prefix(tmp_path: Path) -> None:
         assert start in fts
     assert "UPDATE organization SET vintage = NULL" in reset
     assert "vintage IS NOT '2026-12'" in prune
+    # A 10-digit sentinel sorts before every 9-digit EIN that starts with 2-9, so the
+    # prefix-99 window has to end after '999999999' rather than at '1000000000'.
+    assert "1000000000" not in reset
+    assert "1000000000" not in prune
+    assert "1000000000" not in fts
+    for sql in (reset, prune, fts):
+        assert "ein >= '990000000' AND ein < '99:'" in sql
+        assert "990000000" < "999999999" < "99:"
+        assert not ("990000000" < "1000000000")
 
 
 def test_load_files_orders_commit_point_last(tmp_path: Path) -> None:
@@ -145,7 +154,7 @@ def test_verify_compares_dataset_vintage_to_manifest(monkeypatch: pytest.MonkeyP
                 {"dataset": "bmf", "published": "2026-08-10", "source_url": "x", "row_count": 1},
                 {"dataset": "pub78", "published": "2026-08-11", "source_url": "y", "row_count": 1},
             ]
-        return [{"n": 3, "vintages": 1, "min_v": "2026-12", "max_v": "2026-12"}]
+        return [{"n": 3, "null_v": 0, "vintages": 1, "min_v": "2026-12", "max_v": "2026-12"}]
 
     monkeypatch.setattr(apply, "execute_sql", fake_sql)
     with pytest.raises(SystemExit, match="dataset_vintage does not match"):
@@ -165,10 +174,29 @@ def test_verify_accepts_matching_manifest(monkeypatch: pytest.MonkeyPatch) -> No
                 }
                 for d in MANIFEST["datasets"]
             ]
-        return [{"n": 3, "vintages": 1, "min_v": "2026-12", "max_v": "2026-12"}]
+        return [{"n": 3, "null_v": 0, "vintages": 1, "min_v": "2026-12", "max_v": "2026-12"}]
 
     monkeypatch.setattr(apply, "execute_sql", fake_sql)
     apply.verify(MANIFEST, remote=False)
+
+
+def test_verify_rejects_null_vintage(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_sql(sql: str, *, remote: bool) -> list[dict]:
+        if "dataset_vintage" in sql:
+            return [
+                {
+                    "dataset": d["dataset"],
+                    "published": d["published"],
+                    "source_url": d["source_url"],
+                    "row_count": d["row_count"],
+                }
+                for d in MANIFEST["datasets"]
+            ]
+        return [{"n": 3, "null_v": 1, "vintages": 1, "min_v": "2026-12", "max_v": "2026-12"}]
+
+    monkeypatch.setattr(apply, "execute_sql", fake_sql)
+    with pytest.raises(SystemExit, match="1 null"):
+        apply.verify(MANIFEST, remote=False)
 
 
 def test_ingest_workflow_fails_loudly_and_runs_monthly() -> None:

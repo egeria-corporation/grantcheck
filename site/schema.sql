@@ -45,7 +45,9 @@ CREATE TABLE IF NOT EXISTS organization (
   -- Which published index vintage last wrote this row. The monthly refresh clears every
   -- stamp, rewrites the rows still in the published index, and then deletes whatever it
   -- did not touch. Clearing first matters on a same-vintage rebuild: otherwise a row the
-  -- previous load already stamped would survive even after the IRS dropped it.
+  -- previous load already stamped would survive even after the IRS dropped it. The
+  -- prefix windows are text comparisons, so prefix 99 ends at '99:' rather than at a
+  -- 10-digit sentinel that sorts before every EIN starting with 99.
   vintage                  TEXT
 );
 

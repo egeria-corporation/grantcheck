@@ -14,6 +14,11 @@ All notable changes to `grantcheck` are documented here. This project follows [S
   roster-change emails add one factual next-step line.
 
 ### Fixed
+- D1 refresh prefix windows now cover EINs that start with 99. The previous upper
+  bound, `1000000000`, sorts before every 9-digit EIN from `200000000` upward, so
+  reset, prune, and FTS skipped prefix 99. Verification also treats a NULL
+  `organization.vintage` as a failure; SQLite `MIN`, `MAX`, and `COUNT(DISTINCT)`
+  ignore NULL and hid those leftovers.
 - A same-vintage D1 refresh now clears `organization.vintage` before rewriting rows.
   Prune previously kept organizations the IRS had dropped whenever those rows were
   already stamped with the vintage being loaded, so verification failed on a row-count
