@@ -16,8 +16,10 @@ Open to everyone, no account, fully crawlable:
 - `/ein/:ein` — the report page for one organization
 - `/api/check/:ein` — the same report as JSON, CORS open, no key
 - `/checks/:id`, `/methodology`, `/data`, `/privacy`, `/llms.txt`
-- `/sitemap.xml` — a sitemap index over `/sitemap-static.xml` and `/sitemap-N.xml`,
-  paginated at 50,000 URLs and generated from D1 on request
+- `/sitemap.xml` — a sitemap index over `/sitemap-static.xml` and the occupied
+  `/sitemap-N.xml` pages, paginated at 50,000 rowids and generated from D1 on request.
+  Empty child sitemaps are omitted, and only BMF-active organizations with a name are
+  listed. Missing-from-BMF stub pages stay reachable at `/ein/:ein` but are `noindex`.
 
 Behind a sign-in:
 

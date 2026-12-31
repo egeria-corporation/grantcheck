@@ -212,6 +212,11 @@ ul.plain { list-style: none; padding: 0; margin: 16px 0; }
 ul.plain li { padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
 .tag { font-family: var(--mono); font-size: 13px; color: var(--muted); }
 
+.related { margin: 28px 0 8px; }
+.related h2 { margin-top: 28px; }
+.related ul { margin: 8px 0 0; padding-left: 1.2em; }
+.related li { margin: 6px 0; }
+
 /* Account pages. Same tokens as everything else, so signing in does not feel like
    arriving at a different product. */
 .pagehead { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; margin-top: 44px; }
@@ -274,12 +279,16 @@ address.postal { font-style: normal; margin: 6px 0 0 0; line-height: 1.55; color
 .formok { border-left: 3px solid var(--pass); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; font-size: 15px; max-width: var(--measure); }
 `;
 
+export type RobotsDirective = "noindex, follow" | "noindex, nofollow";
+
 export type HeadProps = {
   title: string;
   description: string;
   canonical?: string;
   noindex?: boolean;
+  robots?: RobotsDirective;
   jsonLd?: unknown;
+  jsonApiHref?: string;
 };
 
 export const Page: FC<PropsWithChildren<HeadProps>> = ({
@@ -287,74 +296,85 @@ export const Page: FC<PropsWithChildren<HeadProps>> = ({
   description,
   canonical,
   noindex,
+  robots,
   jsonLd,
+  jsonApiHref,
   children,
-}) => (
-  <html lang="en">
-    <head>
-      <meta charset="utf-8" />
-      <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <title>{title}</title>
-      <meta name="description" content={description} />
-      {canonical ? <link rel="canonical" href={canonical} /> : null}
-      {noindex ? <meta name="robots" content="noindex, follow" /> : null}
-      <meta property="og:title" content={title} />
-      <meta property="og:description" content={description} />
-      <meta property="og:type" content="website" />
-      {canonical ? <meta property="og:url" content={canonical} /> : null}
-      <meta name="twitter:card" content="summary" />
-      {/* Inlined: one round trip, no render-blocking stylesheet, no layout shift. */}
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: an authored constant, never
+}) => {
+  const robotsContent = robots ?? (noindex ? "noindex, follow" : undefined);
+  const origin = canonical ? new URL(canonical).origin : `https://${SITE}`;
+  const image = `${origin}/og.png`;
+  const blocks = jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd];
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        {canonical ? <link rel="canonical" href={canonical} /> : null}
+        {robotsContent ? <meta name="robots" content={robotsContent} /> : null}
+        <link rel="icon" href="/favicon.ico" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:type" content="website" />
+        {canonical ? <meta property="og:url" content={canonical} /> : null}
+        <meta property="og:image" content={image} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={image} />
+        {/* Inlined: one round trip, no render-blocking stylesheet, no layout shift. */}
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: an authored constant, never
           user input, and a stylesheet has to be injected as raw text to be a stylesheet. */}
-      <style dangerouslySetInnerHTML={{ __html: CSS }} />
-      {jsonLd ? (
+        <style dangerouslySetInnerHTML={{ __html: CSS }} />
+        {blocks.map((block) => (
+          <script
+            type="application/ld+json"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD must be raw.
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(block) }}
+          />
+        ))}
+        {/* Google tag (gtag.js) — OpenGrants GA4 property G-3PL114JXKN. */}
+        <script async src={GA_GTAG_SRC} />
         <script
-          type="application/ld+json"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD must be raw.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: authored GA4 bootstrap, never user input.
+          dangerouslySetInnerHTML={{ __html: GA_GTAG_INLINE }}
         />
-      ) : null}
-      {/* Google tag (gtag.js) — OpenGrants GA4 property G-3PL114JXKN. */}
-      <script async src={GA_GTAG_SRC} />
-      <script
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: authored GA4 bootstrap, never user input.
-        dangerouslySetInnerHTML={{ __html: GA_GTAG_INLINE }}
-      />
-    </head>
-    <body>
-      <header class="site">
-        <div class="wrap">
-          <a class="brand" href="/">
-            grantcheck
-          </a>
-          <nav>
-            <a href="/methodology">Methodology</a>
-            <a href="/data">Data</a>
-            <a href={REPO}>Source</a>
-            {/* Always the same link, for everyone. The gate redirects a signed-out visitor
+      </head>
+      <body>
+        <header class="site">
+          <div class="wrap">
+            <a class="brand" href="/">
+              grantcheck
+            </a>
+            <nav>
+              <a href="/methodology">Methodology</a>
+              <a href="/data">Data</a>
+              <a href={REPO}>Source</a>
+              {/* Always the same link, for everyone. The gate redirects a signed-out visitor
                 to sign-in and a signed-in one straight to their roster, so the header needs
                 no per-request state and every page stays cacheable. */}
-            <a href="/roster">Roster</a>
-          </nav>
-        </div>
-      </header>
-      <main class="wrap">{children}</main>
-      <footer class="site">
-        <div class="wrap">
-          <span>
-            Built by Egeria Corporation · sponsored by{" "}
-            <a href="https://opengrants.io">OpenGrants</a>
-          </span>
-          <nav class="spacer">
-            <a href={REPO}>Open source</a>
-            <a href="/privacy">Privacy</a>
-            <a href="/llms.txt">llms.txt</a>
-            <a href="/api/check/27-1067272">JSON API</a>
-          </nav>
-        </div>
-      </footer>
-    </body>
-  </html>
-);
+              <a href="/roster">Roster</a>
+            </nav>
+          </div>
+        </header>
+        <main class="wrap">{children}</main>
+        <footer class="site">
+          <div class="wrap">
+            <span>
+              Built by Egeria Corporation · sponsored by{" "}
+              <a href="https://opengrants.io">OpenGrants</a>
+            </span>
+            <nav class="spacer">
+              <a href={REPO}>Open source</a>
+              <a href="/privacy">Privacy</a>
+              <a href="/llms.txt">llms.txt</a>
+              <a href={jsonApiHref ?? "/api/check/27-1067272"}>JSON API</a>
+            </nav>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+};
 
 export const Disclosure: FC = () => <p class="disclosure">{DISCLOSURE}</p>;

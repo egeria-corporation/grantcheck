@@ -18,8 +18,11 @@
  */
 
 import { formatEin, normalizeEin } from "../report";
+import { INDEXABLE_ORG_SQL } from "../seo";
 import { EXPLAINER_IDS } from "./content";
 import { PRIVACY_CONTACT } from "./privacy";
+
+export { INDEXABLE_ORG_SQL };
 
 /**
  * The sitemaps.org ceiling. A child may hold fewer URLs — and routinely will, see the
@@ -93,10 +96,16 @@ ${entries.join("\n")}
 `;
 }
 
-/** `/sitemap.xml` — the static child, then one child per page of entities. */
-export function sitemapIndex(origin: string, entityPages: number, vintage?: string): string {
-  const children = [STATIC_SITEMAP];
-  for (let page = 1; page <= entityPages; page++) children.push(entitySitemapPath(page));
+/**
+ * `/sitemap.xml` — the static child, then one child per occupied page of indexable entities.
+ *
+ * Empty rowid windows used to be advertised anyway, because the index was built from
+ * `max(rowid)` rather than from pages that actually contain a URL. Crawlers then spent
+ * budget fetching hundreds of empty urlsets. Only pages with at least one indexable EIN
+ * are named here.
+ */
+export function sitemapIndex(origin: string, entityPages: number[], vintage?: string): string {
+  const children = [STATIC_SITEMAP, ...entityPages.map((page) => entitySitemapPath(page))];
   // Every child's newest URL changes when the ingest does, so the vintage is the honest
   // lastmod for all of them, static included — `/` and `/data` live in that one.
   return document(

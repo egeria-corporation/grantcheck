@@ -16,6 +16,17 @@
 import type { FC } from "hono/jsx";
 import type { Check, Report } from "../report";
 import { DATASET_NAMES, VERDICT_LABEL } from "../report";
+import {
+  DESCRIPTION_MAX,
+  TITLE_MAX,
+  breadcrumbList,
+  clip,
+  originOf,
+  readinessGuideForCheck,
+  remediationCheckId,
+  sectorGrantPage,
+  stateGrantPage,
+} from "../seo";
 import { Disclosure, Page } from "./layout";
 
 const GROUPS: Array<[string, string]> = [
@@ -46,9 +57,9 @@ function summary(report: Report): string {
     const blocking = report.checks
       .filter((c) => report.blocking_check_ids.includes(c.id))
       .map((c) => c.label.toLowerCase());
-    return `As of ${asOf}, ${name} (EIN ${report.ein}) has ${blocking.length} issue${
-      blocking.length === 1 ? "" : "s"
-    } that mechanically prevent a federal grant application from being submitted: ${blocking.join(
+    const issueWord = blocking.length === 1 ? "issue" : "issues";
+    const verb = blocking.length === 1 ? "prevents" : "prevent";
+    return `As of ${asOf}, ${name} (EIN ${report.ein}) has ${blocking.length} ${issueWord} that mechanically ${verb} a federal grant application from being submitted: ${blocking.join(
       ", ",
     )}. This is derived from public IRS data and is not an eligibility determination.`;
   }
@@ -103,18 +114,84 @@ const StatusCell: FC<{ check: Check }> = ({ check }) => (
   </td>
 );
 
-export const Entity: FC<{ report: Report; canonical: string }> = ({ report, canonical }) => {
+function nextSteps(report: Report) {
+  const org = report.organization;
+  const state = stateGrantPage(org?.state);
+  const sector = sectorGrantPage(org?.ntee_code, org?.state);
+  const links: Array<{ href: string; label: string }> = [];
+
+  if (report.readiness === "ready") {
+    if (state) {
+      links.push({
+        href: state.href,
+        label: `Browse grants available in ${state.name}`,
+      });
+    }
+    if (sector) links.push(sector);
+    links.push({
+      href: "https://opengrants.io/grants/",
+      label: "Search open grants on OpenGrants",
+    });
+    if (!sector) {
+      links.push({
+        href: "https://opengrants.io/product/",
+        label: "See how OpenGrants organizes grant search",
+      });
+    }
+  } else {
+    const checkId = remediationCheckId(report);
+    if (checkId) {
+      const check = report.checks.find((c) => c.id === checkId);
+      links.push({
+        href: `/checks/${checkId}`,
+        label: check ? `Read what ${check.label.toLowerCase()} means` : "Read the related check",
+      });
+    }
+    const guide = readinessGuideForCheck(checkId);
+    if (guide) links.push(guide);
+    if (state) {
+      links.push({
+        href: state.href,
+        label: `Browse grants available in ${state.name}`,
+      });
+    } else if (sector) {
+      links.push(sector);
+    }
+    links.push({
+      href: "https://opengrants.io/grants/",
+      label: "Search open grants on OpenGrants",
+    });
+  }
+
+  return links.slice(0, 4);
+}
+
+export const Entity: FC<{ report: Report; canonical: string; noindex?: boolean }> = ({
+  report,
+  canonical,
+  noindex,
+}) => {
   const org = report.organization;
   const name = org?.name ?? `EIN ${report.ein}`;
   const where = [org?.city, org?.state].filter(Boolean).join(", ");
   const lede = summary(report);
+  const origin = originOf(canonical);
+  const related = nextSteps(report);
 
   return (
     <Page
-      title={`${name} — federal grant readiness, EIN ${report.ein}`}
-      description={lede.slice(0, 300)}
+      title={clip(`${name} — EIN ${report.ein}`, TITLE_MAX)}
+      description={clip(lede, DESCRIPTION_MAX)}
       canonical={canonical}
-      jsonLd={jsonLd(report, canonical)}
+      noindex={noindex}
+      jsonApiHref={`/api/check/${report.ein}`}
+      jsonLd={[
+        jsonLd(report, canonical),
+        breadcrumbList(origin, [
+          { name: "grantcheck", path: "/" },
+          { name: `EIN ${report.ein}`, path: `/ein/${report.ein}` },
+        ]),
+      ].filter(Boolean)}
     >
       <h1 style="margin-top:40px">{name}</h1>
       <p class="identity">
@@ -186,6 +263,19 @@ export const Entity: FC<{ report: Report; canonical: string }> = ({ report, cano
         </div>
       ) : null}
 
+      {related.length > 0 ? (
+        <section class="related prose">
+          <h2>Where to go next</h2>
+          <ul>
+            {related.map((link) => (
+              <li>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <p class="sources">
         {org?.city ? (
           <>
@@ -213,45 +303,66 @@ export const Entity: FC<{ report: Report; canonical: string }> = ({ report, cano
   );
 };
 
-export const NotFound: FC<{ ein: string; canonical: string }> = ({ ein, canonical }) => (
+export const NotFound: FC<{ ein: string; canonical: string; invalid?: boolean }> = ({
+  ein,
+  canonical,
+  invalid,
+}) => (
   <Page
-    title={`EIN ${ein} is not in the index — grantcheck`}
-    description={`No organization with EIN ${ein} appears in the published IRS datasets.`}
+    title={clip(
+      invalid ? "Not a valid EIN — grantcheck" : `EIN ${ein} is not in the index — grantcheck`,
+      TITLE_MAX,
+    )}
+    description={clip(
+      invalid
+        ? "That value is not a nine-digit Employer Identification Number."
+        : `No organization with EIN ${ein} appears in the published IRS datasets.`,
+      DESCRIPTION_MAX,
+    )}
     canonical={canonical}
-    // noindex, so a well-formed but absent EIN does not create a billion crawlable
-    // not-found URLs.
-    noindex
+    // Absent and invalid EINs must not become a crawlable URL space.
+    robots="noindex, nofollow"
   >
-    <h1 style="margin-top:40px">Not in the index</h1>
+    <h1 style="margin-top:40px">{invalid ? "Not a valid EIN" : "Not in the index"}</h1>
     <p class="identity">
-      <span class="ein">EIN {ein}</span>
+      <span class="ein">{invalid ? ein : `EIN ${ein}`}</span>
     </p>
     <p class="lede prose">
-      That is a well-formed EIN, and no organization with it appears in the IRS datasets this site
-      publishes. That is a real answer rather than an error.
+      {invalid
+        ? "Expected nine digits, with or without a hyphen, for example 27-1067272."
+        : "That is a well-formed EIN, and no organization with it appears in the IRS datasets this site publishes. That is a real answer rather than an error."}
     </p>
-    <h2>Why an organization can be legitimately absent</h2>
-    <ul class="plain prose">
-      <li>
-        <strong>Churches and their integrated auxiliaries</strong> are exempt without applying and
-        are largely absent from the Business Master File.
-      </li>
-      <li>
-        <strong>Government instrumentalities</strong> — school districts, tribal governments, public
-        hospitals — are exempt under different provisions.
-      </li>
-      <li>
-        <strong>Recently recognized organizations</strong> take a monthly cycle or two to appear.
-      </li>
-      <li>
-        <strong>Some EIN prefixes were never issued.</strong> Ten of the hundred possible two-digit
-        prefixes have no organizations at all.
-      </li>
-    </ul>
-    <p class="prose">
-      Check the <a href="https://apps.irs.gov/app/eos/">IRS Tax Exempt Organization Search</a>{" "}
-      directly before concluding anything, and <a href="/">try another EIN</a>.
-    </p>
+    {invalid ? (
+      <p class="prose">
+        <a href="/">Try another EIN</a>.
+      </p>
+    ) : (
+      <>
+        <h2>Why an organization can be legitimately absent</h2>
+        <ul class="plain prose">
+          <li>
+            <strong>Churches and their integrated auxiliaries</strong> are exempt without applying
+            and are largely absent from the Business Master File.
+          </li>
+          <li>
+            <strong>Government instrumentalities</strong> — school districts, tribal governments,
+            public hospitals — are exempt under different provisions.
+          </li>
+          <li>
+            <strong>Recently recognized organizations</strong> take a monthly cycle or two to
+            appear.
+          </li>
+          <li>
+            <strong>Some EIN prefixes were never issued.</strong> Ten of the hundred possible
+            two-digit prefixes have no organizations at all.
+          </li>
+        </ul>
+        <p class="prose">
+          Check the <a href="https://apps.irs.gov/app/eos/">IRS Tax Exempt Organization Search</a>{" "}
+          directly before concluding anything, and <a href="/">try another EIN</a>.
+        </p>
+      </>
+    )}
     <Disclosure />
   </Page>
 );
