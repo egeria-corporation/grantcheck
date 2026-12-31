@@ -33,10 +33,10 @@
     }
   ],
 
-  // The 8th at 14:00 UTC. The IRS publishes the monthly files in the first week; this
-  // gives the ingest time to land before anyone is told their roster changed.
+  // The 19th at 14:00 UTC. The monthly ingest runs on the 18th, after the IRS files
+  // have settled; monitoring the next day re-checks rosters against the new vintage.
   "triggers": {
-    "crons": ["0 14 8 * *"]
+    "crons": ["0 14 19 * *"]
   },
 
   "routes": [

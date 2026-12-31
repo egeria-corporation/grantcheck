@@ -2,6 +2,19 @@
 
 All notable changes to `grantcheck` are documented here. This project follows [Semantic Versioning](https://semver.org/) and the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## Unreleased
+
+### Fixed
+- The monthly ingest no longer reports success when the hosted D1 database fails to
+  catch up with the published R2 index. Post-load work is split so index rebuilds, stale
+  row deletion, FTS rebuild, and the `dataset_vintage` commit cannot time out as one
+  statement; Wrangler is pinned; transient import errors are retried; verification
+  compares `dataset_vintage` to the published manifest dates.
+- The ingest schedule is once a month on the 18th, instead of a cron that GitHub treated
+  as days 8–14 OR every Tuesday. Same-vintage shard republish no longer overwrites
+  immutable R2 objects, and an existing GitHub mirror release is left in place so asset
+  re-uploads cannot trip the secondary rate limit.
+
 ## [0.1.0] — 2026-09-01
 
 First release. `uvx grantcheck --ein 27-1067272` returns a sourced, dated federal grant

@@ -12,8 +12,13 @@ name: Monthly index build
 # always a second way to get the data if R2 is unreachable.
 on:
   schedule:
-    # Second Tuesday, after the IRS monthly posting has settled.
-    - cron: "0 9 8-14 * 2"
+    # Once a month, on the 18th at 09:00 UTC. IRS bulk files typically land across the
+    # first half of the month (in December 2026, Pub 78 and e-Postcard posted on the 17th).
+    #
+    # Do not combine day-of-month and weekday in one cron: GitHub treats those fields as
+    # OR, so `0 9 8-14 * 2` fired on days 8–14 *and* every Tuesday — about forty runs
+    # from September through December, each rebuilding the same vintage.
+    - cron: "0 9 18 * *"
   workflow_dispatch:
     inputs:
       vintage:
@@ -22,6 +27,10 @@ on:
 
 permissions:
   contents: write # to create the mirror release
+
+concurrency:
+  group: monthly-index-build
+  cancel-in-progress: false
 
 env:
   # Not a secret, and not treated as one: it is already the subdomain of R2_ENDPOINT below,
@@ -35,7 +44,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -79,7 +88,10 @@ jobs:
       # halfway cannot leave anyone reading a half-published index.
       #
       # Shards are immutable — a given vintage's bytes never change — so they cache
-      # forever. Only the manifest needs re-reading.
+      # forever. A same-month rebuild that produced different bytes used to overwrite
+      # those objects; the CDN kept serving the previous body and the read-back checksum
+      # failed. Identical shards are skipped. Differing shards fail the run: republish
+      # under a new vintage label rather than mutating a cached path.
       - name: Upload shards to R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -90,12 +102,75 @@ jobs:
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           VINTAGE: ${{ steps.vintage.outputs.vintage }}
         run: |
-          aws s3 sync "build/$VINTAGE/" "s3://$R2_BUCKET/$VINTAGE/" \
-            --endpoint-url "$R2_ENDPOINT" \
-            --exclude "manifest.json" \
-            --content-type "application/zstd" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --no-progress
+          python - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys
+
+          vintage = os.environ["VINTAGE"]
+          bucket = os.environ["R2_BUCKET"]
+          endpoint = os.environ["R2_ENDPOINT"]
+          local_dir = pathlib.Path("build") / vintage
+          local = json.loads((local_dir / "manifest.json").read_text())
+
+          remote_path = pathlib.Path("/tmp/remote-vintage-manifest.json")
+          listed = subprocess.run(
+              ["aws", "s3", "ls", f"s3://{bucket}/{vintage}/manifest.json", "--endpoint-url", endpoint],
+              capture_output=True, text=True,
+          )
+          remote_shards = {}
+          if listed.returncode == 0 and listed.stdout.strip():
+              subprocess.run(
+                  ["aws", "s3", "cp", f"s3://{bucket}/{vintage}/manifest.json", str(remote_path),
+                   "--endpoint-url", endpoint, "--no-progress"],
+                  check=True,
+              )
+              remote = json.loads(remote_path.read_text())
+              remote_shards = {s["file"]: s["sha256"] for s in remote["shards"]}
+
+          upload = []
+          skipped = 0
+          conflicts = []
+          for shard in local["shards"]:
+              name = shard["file"]
+              previous = remote_shards.get(name)
+              if previous is None:
+                  upload.append(name)
+              elif previous == shard["sha256"]:
+                  skipped += 1
+              else:
+                  conflicts.append(name)
+
+          if conflicts:
+              sys.exit(
+                  f"{len(conflicts)} shards under {vintage}/ already exist with different "
+                  "checksums. Published shards are immutable and CDN-cached; refusing to "
+                  "overwrite them. Re-run workflow_dispatch with a new vintage label."
+              )
+
+          print(f"{skipped} shards already published with matching checksums; uploading {len(upload)}")
+          for name in upload:
+              subprocess.run(
+                  ["aws", "s3", "cp", str(local_dir / name), f"s3://{bucket}/{vintage}/{name}",
+                   "--endpoint-url", endpoint,
+                   "--content-type", "application/zstd",
+                   "--cache-control", "public, max-age=31536000, immutable",
+                   "--no-progress"],
+                  check=True,
+              )
+
+          # Origin read-back: the public hostname may still hold a cached object, but R2
+          # itself must already hold the bytes the new manifest will name.
+          sample = local["shards"][0]
+          dest = pathlib.Path("/tmp/origin-shard.zst")
+          subprocess.run(
+              ["aws", "s3", "cp", f"s3://{bucket}/{vintage}/{sample['file']}", str(dest),
+               "--endpoint-url", endpoint, "--no-progress"],
+              check=True,
+          )
+          digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+          if digest != sample["sha256"]:
+              sys.exit(f"origin checksum mismatch for {sample['file']}")
+          print(f"origin verified {sample['file']}")
+          PY
 
       # The root manifest.json is the "latest" pointer clients fetch. Short cache, so a new
       # vintage is picked up promptly without hammering the bucket.
@@ -123,18 +198,20 @@ jobs:
       # The descriptive User-Agent is required, not decorative: Cloudflare returns 403 to
       # the default Python-urllib agent. The client sets the same header for the same
       # reason, so this verifies the path a real user takes rather than a privileged one.
+      # The query string cache-busts the CDN so a just-published object is not compared
+      # against a previous body still held at the edge.
       - name: Verify the published index is readable
         run: |
           UA="grantcheck (+https://github.com/egeria-corporation/grantcheck)"
-          curl -fsS -A "$UA" "$PUBLIC_BASE/manifest.json" -o /tmp/published.json
+          curl -fsS -A "$UA" "$PUBLIC_BASE/manifest.json?$(date -u +%s)" -o /tmp/published.json
           python - <<'PY'
           import hashlib, json, os, urllib.request
           UA = "grantcheck (+https://github.com/egeria-corporation/grantcheck)"
           base = os.environ["PUBLIC_BASE"]
           m = json.load(open("/tmp/published.json"))
           shard = m["shards"][0]
-          url = f"{base}/{m['vintage']}/{shard['file']}"
-          req = urllib.request.Request(url, headers={"User-Agent": UA})
+          url = f"{base}/{m['vintage']}/{shard['file']}?sha256={shard['sha256']}"
+          req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
           with urllib.request.urlopen(req, timeout=180) as r:
               blob = r.read()
           got = hashlib.sha256(blob).hexdigest()
@@ -157,69 +234,51 @@ jobs:
       # downloads, and a failure here leaves R2 correct and the site merely stale, which is
       # the safe way round.
       #
-      # `continue-on-error`: a stale site is a much smaller problem than a failed ingest.
-      # The index is the product; the site is a view of it. If this step breaks, the run
-      # should still be green for the thing that matters, and the site keeps serving the
-      # previous month honestly - it reports its own vintage on every page.
+      # A D1 failure fails the job. continue-on-error hid mid-import Wrangler crashes and
+      # 999-post.sql timeouts, so the workflow stayed green while check.opengrants.io kept
+      # serving August 2026 after the December index was already on R2.
+      - name: Install pinned Wrangler
+        working-directory: site
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec wrangler --version
+
       - name: Refresh the hosted site's database
-        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN is not set; the hosted site will keep serving the previous vintage."
-            exit 0
+            echo "::error::CLOUDFLARE_API_TOKEN is not set; refusing to leave the hosted site on the previous vintage."
+            exit 1
           fi
 
           uv run python site/scripts/build_d1_import.py --out /tmp/d1load
-
-          cd site
-          npm install --no-audit --no-fund --silent wrangler@4
-
-          # Drop the secondary indexes first: maintaining two B-trees across 3.3M inserts
-          # costs far more than one rebuild at the end.
-          npx wrangler d1 execute grantcheck --remote --file=/tmp/d1load/000-pre.sql -y
-
-          for f in /tmp/d1load/part-*.sql; do
-            echo "--- $f"
-            npx wrangler d1 execute grantcheck --remote --file="$f" -y
-          done
-
-          # Rebuilds the indexes and the FTS table, deletes organizations the new index no
-          # longer contains, and only then moves dataset_vintage. That last write is the
-          # commit point, exactly as the manifest is for R2.
-          npx wrangler d1 execute grantcheck --remote --file=/tmp/d1load/999-post.sql -y
+          uv run python site/scripts/apply_d1_import.py --dir /tmp/d1load --remote
 
       - name: Confirm the site and the index agree
-        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          VINTAGE: ${{ steps.vintage.outputs.vintage }}
         run: |
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || exit 0
-          cd site
-          npx wrangler d1 execute grantcheck --remote --json \
-            --command "SELECT COUNT(*) AS n, COUNT(DISTINCT vintage) AS vintages, MAX(vintage) AS v FROM organization" \
-            | tee /tmp/d1check.json
-          python - <<'PY'
-          import json, os, sys
-          raw = open("/tmp/d1check.json").read()
-          row = json.loads(raw[raw.index("["):])[0]["results"][0]
-          print(row)
-          if row["vintages"] != 1:
-              sys.exit(f"::error::D1 holds {row['vintages']} vintages; the stale-row delete did not run")
-          if row["v"] != os.environ["VINTAGE"]:
-              sys.exit(f"::error::D1 is at {row['v']}, expected {os.environ['VINTAGE']}")
-          print(f"D1 holds {row['n']:,} organizations, all at {row['v']}")
-          PY
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set; cannot verify D1 against the published manifest."
+            exit 1
+          fi
+          uv run python site/scripts/apply_d1_import.py --verify-only --remote
 
       - name: Publish the mirror release
         env:
           GH_TOKEN: ${{ github.token }}
           VINTAGE: ${{ steps.vintage.outputs.vintage }}
         run: |
+          # Re-uploading ~234 assets on every rebuild hit GitHub's secondary rate limit
+          # (HTTP 403). The mirror is immutable for a vintage the same way R2 shards are:
+          # create it once, and leave it alone on later runs of the same vintage.
+          if gh release view "index-$VINTAGE" >/dev/null 2>&1; then
+            echo "Mirror release index-$VINTAGE already exists; skipping upload."
+            exit 0
+          fi
           gh release create "index-$VINTAGE" \
             --title "Index $VINTAGE" \
             --notes "Sharded index built from the IRS bulk datasets. Primary distribution is $PUBLIC_BASE; this release is the mirror. See manifest.json for the dataset vintages it was built from." \
-            build/$VINTAGE/* \
-            || gh release upload "index-$VINTAGE" build/$VINTAGE/* --clobber
+            build/$VINTAGE/*

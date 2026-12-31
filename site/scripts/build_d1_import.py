@@ -12,7 +12,11 @@ Three constraints from D1 shape the output:
   * `wrangler d1 execute --file` accepts up to 5 GB, but a single enormous file is
     all-or-nothing and gives no progress, so the output is split into numbered parts;
   * the secondary indexes are dropped before the load and recreated after. Maintaining two
-    B-trees across 3.2M inserts costs far more than rebuilding them once at the end.
+    B-trees across 3.2M inserts costs far more than rebuilding them once at the end;
+  * a single post-load file that recreates indexes, deletes stale rows, rebuilds FTS, and
+    writes `dataset_vintage` exceeds D1's storage timeout and rolls the commit point back.
+    Those steps are emitted as separate files so each execution finishes, and so
+    `dataset_vintage` is written only after the rest has succeeded.
 
 Usage:
     python build_d1_import.py [--shards N] [--out DIR]
@@ -43,6 +47,10 @@ MAX_STATEMENT_BYTES = 80_000
 # Rows per output file. Small enough that a failure loses minutes rather than an hour.
 ROWS_PER_PART = 250_000
 
+# How many two-digit EIN prefixes share one prune or FTS file. Small enough that each
+# D1 execution finishes; large enough that the apply loop is not hundreds of round trips.
+PREFIXES_PER_POST_FILE = 10
+
 
 def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -56,6 +64,119 @@ def literal(value: object) -> str:
     if isinstance(value, (int, float)):
         return str(value)
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _write_sql(path: Path, body: str) -> None:
+    path.write_text(body if body.endswith("\n") else body + "\n", encoding="utf-8", newline="\n")
+
+
+def _prefix_bounds(lo: int) -> tuple[str, str]:
+    """Inclusive-exclusive EIN bounds for a two-digit prefix, as 9-digit strings."""
+    start = f"{lo:02d}0000000"
+    end = f"{lo + 1:02d}0000000" if lo < 99 else "1000000000"
+    return start, end
+
+
+def write_post_load_sql(out: Path, manifest: dict) -> list[Path]:
+    """Emit the post-load SQL as separate files, commit point last.
+
+    Index rebuild, stale-row deletion, FTS rebuild, and the `dataset_vintage` write used to
+    share one `999-post.sql`. D1 timed that file out (`storage operation exceeded timeout`)
+    and rolled the whole execution back, so the site kept serving the previous vintage even
+    after a load that had otherwise finished. Each step now has its own file, and the
+    vintage write is last and alone.
+    """
+    vintage = manifest["vintage"]
+    written: list[Path] = []
+
+    # A previous generator wrote one combined 999-post.sql. Leaving it behind would let an
+    # old apply path run the timeout-prone file after the split files had already succeeded.
+    stale = out / "999-post.sql"
+    if stale.exists():
+        stale.unlink()
+
+    pre = out / "000-pre.sql"
+    _write_sql(
+        pre, "DROP INDEX IF EXISTS idx_org_state_name;\nDROP INDEX IF EXISTS idx_org_name;\n"
+    )
+    written.append(pre)
+
+    index_state = out / "900-index-state-name.sql"
+    _write_sql(
+        index_state,
+        "-- Rebuild the secondary indexes dropped for the load, one statement per file so a\n"
+        "-- timeout cannot roll back an index that already finished.\n"
+        "CREATE INDEX IF NOT EXISTS idx_org_state_name ON organization(state, name);\n",
+    )
+    written.append(index_state)
+
+    index_name = out / "901-index-name.sql"
+    _write_sql(
+        index_name,
+        "CREATE INDEX IF NOT EXISTS idx_org_name ON organization(name);\n",
+    )
+    written.append(index_name)
+
+    # `IS NOT` rather than `!=` so that rows predating the vintage column (NULL) are caught.
+    for batch, lo in enumerate(range(0, 100, PREFIXES_PER_POST_FILE)):
+        statements = []
+        for prefix in range(lo, min(lo + PREFIXES_PER_POST_FILE, 100)):
+            start, end = _prefix_bounds(prefix)
+            statements.append(
+                "DELETE FROM organization WHERE vintage IS NOT "
+                f"{literal(vintage)} AND ein >= '{start}' AND ein < '{end}';"
+            )
+        path = out / f"910-prune-{batch:02d}.sql"
+        _write_sql(
+            path,
+            "-- Drop organizations the new index no longer contains, sliced by EIN prefix.\n"
+            + "\n".join(statements)
+            + "\n",
+        )
+        written.append(path)
+
+    fts_clear = out / "920-fts-clear.sql"
+    _write_sql(
+        fts_clear,
+        "-- External-content FTS5 is not kept in sync by triggers; see schema.sql.\n"
+        "-- `delete-all` makes a re-run idempotent instead of doubling every entry.\n"
+        "INSERT INTO organization_fts(organization_fts) VALUES('delete-all');\n",
+    )
+    written.append(fts_clear)
+
+    # The documented one-liner `INSERT INTO organization_fts(organization_fts)
+    # VALUES('rebuild')` builds the whole index inside a single statement, and over 3.3M
+    # rows D1 rejects it: "D1 DB exceeded its CPU time limit and was reset". Slicing does
+    # identical work in pieces that finish. Sliced by EIN prefix rather than by rowid
+    # because EINs are stable and known in advance, while rowids shift as INSERT OR REPLACE
+    # rewrites rows.
+    for batch, lo in enumerate(range(0, 100, PREFIXES_PER_POST_FILE)):
+        statements = []
+        for prefix in range(lo, min(lo + PREFIXES_PER_POST_FILE, 100)):
+            start, end = _prefix_bounds(prefix)
+            statements.append(
+                "INSERT INTO organization_fts(rowid, name) SELECT rowid, name FROM organization "
+                f"WHERE ein >= '{start}' AND ein < '{end}';"
+            )
+        path = out / f"930-fts-{batch:02d}.sql"
+        _write_sql(path, "\n".join(statements) + "\n")
+        written.append(path)
+
+    vintage_sql = "\n".join(
+        "INSERT OR REPLACE INTO dataset_vintage (dataset, published, source_url, row_count) "
+        f"VALUES ({literal(d['dataset'])},{literal(d['published'])},"
+        f"{literal(d['source_url'])},{d['row_count']});"
+        for d in manifest["datasets"]
+    )
+    vintage_path = out / "999-vintage.sql"
+    _write_sql(
+        vintage_path,
+        "-- The commit point, written last. Until dataset_vintage moves, the site keeps\n"
+        "-- reporting the previous vintage — which is true, because a partial load has not\n"
+        "-- finished becoming the new one.\n" + vintage_sql + "\n",
+    )
+    written.append(vintage_path)
+    return written
 
 
 def main() -> int:
@@ -143,62 +264,10 @@ def main() -> int:
     if handle:
         handle.close()
 
-    # The vintage rows and the index rebuild go in their own files so they can be applied in
-    # the right order without hunting through the parts.
-    (args.out / "000-pre.sql").write_text(
-        "DROP INDEX IF EXISTS idx_org_state_name;\nDROP INDEX IF EXISTS idx_org_name;\n",
-        encoding="utf-8",
-        newline="\n",
+    (args.out / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    vintage_sql = "\n".join(
-        "INSERT OR REPLACE INTO dataset_vintage (dataset, published, source_url, row_count) "
-        f"VALUES ({literal(d['dataset'])},{literal(d['published'])},"
-        f"{literal(d['source_url'])},{d['row_count']});"
-        for d in manifest["datasets"]
-    )
-    # Repopulating the FTS index, in slices.
-    #
-    # The documented one-liner for an external-content table is
-    # `INSERT INTO organization_fts(organization_fts) VALUES('rebuild')`, and it is what this
-    # tried first. Over 3.3M rows D1 rejects it: "D1 DB exceeded its CPU time limit and was
-    # reset" - the whole index is built inside a single statement, and D1 bounds how long one
-    # statement may run. Slicing does identical work in pieces that finish.
-    #
-    # Sliced by EIN prefix rather than by rowid because EINs are stable and known in advance,
-    # while rowids shift as INSERT OR REPLACE rewrites rows. `delete-all` comes first so that
-    # re-running this is idempotent instead of doubling every entry.
-    fts_batches = "\n".join(
-        "INSERT INTO organization_fts(rowid, name) SELECT rowid, name FROM organization "
-        f"WHERE ein >= '{lo:02d}0000000' AND ein < '{lo + 1:02d}0000000';"
-        for lo in range(100)
-    )
-    fts_sql = (
-        "INSERT INTO organization_fts(organization_fts) VALUES('delete-all');\n"
-        + fts_batches
-        + "\n"
-    )
-
-    # Order matters, and mirrors the discipline the R2 publication already uses: everything
-    # that makes the new data usable happens first, and the marker saying "this is what we
-    # have" is written last. Until dataset_vintage moves, the site keeps reporting the
-    # previous vintage - which is true, because a partial load has not finished becoming the
-    # new one.
-    (args.out / "999-post.sql").write_text(
-        "-- 1. Rebuild the secondary indexes dropped for the load.\n"
-        "CREATE INDEX IF NOT EXISTS idx_org_state_name ON organization(state, name);\n"
-        "CREATE INDEX IF NOT EXISTS idx_org_name ON organization(name);\n"
-        "\n-- 2. Drop organizations the new index no longer contains. `IS NOT` rather than\n"
-        "--    `!=` so that rows predating the vintage column (NULL) are caught too.\n"
-        f"DELETE FROM organization WHERE vintage IS NOT {literal(vintage)};\n"
-        "\n-- 3. Repopulate the search index from the base table. No triggers keep it in\n"
-        "--    sync; see schema.sql for why.\n"
-        + fts_sql
-        + "\n-- 4. The commit point, written last.\n"
-        + vintage_sql
-        + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    write_post_load_sql(args.out, manifest)
 
     parts = sorted(args.out.glob("part-*.sql"))
     total_bytes = sum(p.stat().st_size for p in parts)
