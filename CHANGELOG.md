@@ -4,6 +4,15 @@ All notable changes to `grantcheck` are documented here. This project follows [S
 
 ## Unreleased
 
+### Added
+- JSON reports carry an additive `handoff` object pointing at the OpenGrants MCP server
+  (`https://mcp.opengrants.io/mcp`) and `hello@agents.opengrants.io`. `opportunities`
+  remains null unless enrichment ran. Existing keys are unchanged.
+- Hosted EIN pages fold a verdict-specific Agents handoff and prefilled readiness-snapshot
+  email into the existing “Where to go next” section. Bulk checks summarize READY /
+  ATTENTION / BLOCKED counts for funders, fiscal sponsors, and consultants. Monthly
+  roster-change emails add one factual next-step line.
+
 ### Fixed
 - The monthly ingest no longer reports success when the hosted D1 database fails to
   catch up with the published R2 index. Post-load work is split so index rebuilds, stale

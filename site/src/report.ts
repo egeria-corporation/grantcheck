@@ -55,9 +55,30 @@ export type Report = {
   readiness: Readiness;
   blocking_check_ids: string[];
   opportunities: null;
+  handoff: Handoff;
   vintages: Vintage[];
   disclosure: string;
   notes: string[];
+};
+
+export type Handoff = {
+  readiness: string;
+  opportunities_and_raise: {
+    mcp: string;
+    email: string;
+    agents: string;
+  };
+};
+
+/** Same object the Python library emits. Kept here so the JSON surfaces cannot drift. */
+export const HANDOFF: Handoff = {
+  readiness:
+    "grantcheck reports whether this organization is mechanically ready to submit a federal grant application. It is not an eligibility determination.",
+  opportunities_and_raise: {
+    mcp: "https://mcp.opengrants.io/mcp",
+    email: "hello@agents.opengrants.io",
+    agents: "https://opengrants.io/agents/",
+  },
 };
 
 export const SCHEMA_VERSION = "1.0";
@@ -292,6 +313,7 @@ export function buildReport(
     ein: formatted,
     queried_at: now.toISOString().replace(".000Z", "+00:00"),
     opportunities: null as null,
+    handoff: HANDOFF,
     disclosure: DISCLOSURE,
     notes: [] as string[],
   };

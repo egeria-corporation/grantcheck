@@ -122,6 +122,23 @@
       "items": { "$ref": "#/$defs/vintage" },
       "description": "Every dataset this report drew on, with the date its source declares."
     },
+    "handoff": {
+      "description": "Pointer for the question this report does not answer. grantcheck reports mechanical readiness; matching opportunities and running a raise live at the OpenGrants MCP server and at hello@agents.opengrants.io. Additive in schema 1.x; consumers that ignore unknown keys are unaffected. `opportunities` remains null unless enrichment ran.",
+      "type": "object",
+      "required": ["readiness", "opportunities_and_raise"],
+      "properties": {
+        "readiness": { "type": "string", "minLength": 1 },
+        "opportunities_and_raise": {
+          "type": "object",
+          "required": ["mcp", "email", "agents"],
+          "properties": {
+            "mcp": { "type": "string", "format": "uri" },
+            "email": { "type": "string" },
+            "agents": { "type": "string", "format": "uri" }
+          }
+        }
+      }
+    },
     "opportunities": {
       "description": "Null unless OpenGrants enrichment ran. An empty array means it ran and matched nothing.",
       "oneOf": [

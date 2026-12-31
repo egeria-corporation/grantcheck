@@ -14,7 +14,9 @@ Why edge SSR rather than a static build: [ADR-001](docs/ADR-001-edge-ssr.md).
 Open to everyone, no account, fully crawlable:
 
 - `/ein/:ein` — the report page for one organization
-- `/api/check/:ein` — the same report as JSON, CORS open, no key
+- `/api/check/:ein` — the same report as JSON, CORS open, no key. `opportunities` stays
+  null unless enrichment ran; a `handoff` object points at the OpenGrants MCP server and
+  `hello@agents.opengrants.io` for the question this report does not answer.
 - `/checks/:id`, `/methodology`, `/data`, `/privacy`, `/llms.txt`
 - `/sitemap.xml` — a sitemap index over `/sitemap-static.xml` and the occupied
   `/sitemap-N.xml` pages, paginated at 50,000 rowids and generated from D1 on request.

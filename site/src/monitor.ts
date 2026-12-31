@@ -33,6 +33,8 @@ export type Change = {
   from: string;
   to: string;
   headline: string;
+  blocking_ids?: string[];
+  attention_ids?: string[];
 };
 
 /** Only a move that changes what somebody would do is worth an email. */
@@ -46,6 +48,42 @@ function describe(change: Change): string {
   const from = verdictLabel(change.from);
   const to = verdictLabel(change.to);
   return `${who} (${formatEin(change.ein)})\n  ${from} -> ${to}\n  ${change.headline}\n  https://check.opengrants.io/ein/${formatEin(change.ein)}`;
+}
+
+/**
+ * One factual next-step line. The monthly email is still only a verdict change —
+ * not a digest, not a newsletter — so this stays a single sentence pointing at the
+ * relevant explainer or at the Agents inbox.
+ */
+export function nextStepLine(changes: Change[]): string {
+  const blocked = changes.filter((c) => c.to === "blocked");
+  const revoked = blocked.find((c) => (c.blocking_ids ?? []).includes("auto_revocation"));
+  if (revoked) {
+    return (
+      "Next step: reinstatement is by Form 1023 or Form 1023-EZ; retroactive reinstatement " +
+      "has deadlines under IRS Revenue Procedure 2014-11. See " +
+      "https://check.opengrants.io/checks/auto_revocation. After reinstatement, email " +
+      "hello@agents.opengrants.io to plan a return to funding."
+    );
+  }
+  if (blocked.length > 0) {
+    const id = blocked[0]?.blocking_ids?.[0];
+    const guide = id ? `https://check.opengrants.io/checks/${id}` : "https://check.opengrants.io";
+    return `Next step: the blocking finding is explained at ${guide}. Once the mechanical issue is resolved, email hello@agents.opengrants.io.`;
+  }
+  const attention = changes.filter((c) => c.to === "attention");
+  if (attention.length > 0) {
+    const id = attention[0]?.attention_ids?.[0];
+    const guide = id ? `https://check.opengrants.io/checks/${id}` : "https://check.opengrants.io";
+    return `Next step: the readiness gap is explained at ${guide}. To have the OpenGrants Agents Compliance & Stewardship and Strategy desks review it, email hello@agents.opengrants.io.`;
+  }
+  if (changes.some((c) => c.to === "ready")) {
+    return (
+      "Next step: nothing mechanical blocks a federal grant application. To start matching " +
+      "opportunities, email the readiness snapshot to hello@agents.opengrants.io."
+    );
+  }
+  return "Next step: open the report linked above and verify the finding against the official source.";
 }
 
 export function alertEmail(changes: Change[], vintage: string): { subject: string; text: string } {
@@ -64,6 +102,8 @@ export function alertEmail(changes: Change[], vintage: string): { subject: strin
 ${changes.map(describe).join("\n\n")}
 
 Everything else on your roster is unchanged.
+
+${nextStepLine(changes)}
 
 This is informational only, derived from public IRS data. It is not an eligibility
 determination, and not legal, tax, or accounting advice. Verify against the official
@@ -159,6 +199,8 @@ export async function runMonitoring(env: Env): Promise<{ checked: number; notifi
             : attention.length > 0
               ? attention.map((c) => `${c.label}: ${c.value}`).join("; ")
               : "No mechanical barrier found.",
+        blocking_ids: blocking.map((c) => c.id),
+        attention_ids: attention.map((c) => c.id),
       });
       byAccount.set(row.account_id, entry);
     }

@@ -109,6 +109,20 @@ class TestToolRegistration:
     def test_instructions_tell_the_model_to_quote_the_vintage(self) -> None:
         assert "vintage" in (build_server().instructions or "").lower()
 
+    def test_instructions_describe_the_two_step_workflow(self) -> None:
+        text = build_server().instructions or ""
+        assert "mechanically ready to submit" in text
+        assert "https://mcp.opengrants.io/mcp" in text
+        assert "hello@agents.opengrants.io" in text
+        assert "https://opengrants.io/agents/" in text
+
+    @pytest.mark.anyio
+    async def test_check_readiness_points_past_mechanical_readiness(self) -> None:
+        tools = {t.name: t for t in await build_server().list_tools()}
+        description = tools["check_readiness"].description or ""
+        assert "https://mcp.opengrants.io/mcp" in description
+        assert "hello@agents.opengrants.io" in description
+
 
 class TestParityWithTheCli:
     """The acceptance criterion: identical payloads for the same EIN at the same vintage."""

@@ -198,6 +198,7 @@ table.checks td.asof { width: 1%; white-space: nowrap; color: var(--muted); font
 .detail { color: var(--ink-soft); font-size: 14.5px; margin: 6px 0 0; max-width: 62ch; }
 
 .note { border-left: 3px solid var(--line); padding: 2px 0 2px 16px; color: var(--ink-soft); font-size: 15px; margin: 20px 0; }
+.portfolio { margin: 24px 0 8px; }
 .disclosure { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 18px; font-size: 14px; color: var(--muted); max-width: 70ch; }
 .sources { font-size: 14px; color: var(--muted); margin: 24px 0 0; }
 .sources a { color: var(--ink-soft); }

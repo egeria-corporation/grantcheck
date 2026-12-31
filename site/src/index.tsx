@@ -351,7 +351,7 @@ app.get("/:file{sitemap-[0-9]+\\.xml}", async (c) => {
 });
 
 app.get("/robots.txt", (c) => c.text(ROBOTS_TXT, 200, { "Content-Type": "text/plain" }));
-app.get("/llms.txt", (c) => c.text(LLMS_TXT, 200, { "Content-Type": "text/plain" }));
+app.get("/llms.txt", (c) => c.text(LLMS_TXT, 200, { "Content-Type": "text/plain; charset=utf-8" }));
 app.get("/favicon.ico", (c) =>
   c.body(FAVICON_ICO, 200, {
     "Content-Type": "image/x-icon",
