@@ -23,6 +23,9 @@
   // Cloudflare Pages allows 20,000 files per deployment on the free plan, 100,000 on paid.
   // Pre-rendering one page per organization exceeds the paid ceiling by an order of
   // magnitude and blows the 20-minute build timeout. See docs/ADR-001.md.
+  // Optional. READY EIN pages fetch live open opportunities from the OpenGrants
+  // grants-api when this secret is bound (`wrangler secret put OPENGRANTS_API_KEY`).
+  // A missing key hides the preview strip; it never blocks the readiness report.
   "d1_databases": [
     {
       // Bound as DB rather than "grantcheck": the binding is the variable name the Worker

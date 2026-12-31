@@ -8,6 +8,7 @@
  */
 
 import type { FC, PropsWithChildren } from "hono/jsx";
+import { type PlacementContext, houseCardFor } from "../placements";
 import {
   DESCRIPTION_MAX,
   TITLE_MAX,
@@ -17,10 +18,17 @@ import {
   readinessGuideForCheck,
 } from "../seo";
 import { Disclosure, Page } from "./layout";
+import { HouseSponsor, NewsletterStrip } from "./placements";
 
 export const Data: FC<
-  PropsWithChildren<{ title: string; canonical: string; heading: string; noindex?: boolean }>
-> = ({ title, canonical, heading, noindex, children }) => (
+  PropsWithChildren<{
+    title: string;
+    canonical: string;
+    heading: string;
+    noindex?: boolean;
+    placement?: PlacementContext;
+  }>
+> = ({ title, canonical, heading, noindex, placement, children }) => (
   <Page
     title={clip(`${title} — grantcheck`, TITLE_MAX)}
     description={clip(heading, DESCRIPTION_MAX)}
@@ -29,6 +37,7 @@ export const Data: FC<
   >
     <h1 style="margin-top:40px">{heading}</h1>
     {children}
+    {placement ? <HouseSponsor card={houseCardFor(placement)} /> : null}
     <Disclosure />
   </Page>
 );
@@ -414,6 +423,9 @@ export function CheckExplainer(id: string, canonical: string) {
       </form>
       <p class="hint">Free, no account. Every answer carries its source and date.</p>
 
+      <HouseSponsor card={houseCardFor({ page: "check", checkId: id, path: `/checks/${id}` })} />
+      <NewsletterStrip />
+
       <Disclosure />
     </Page>
   );
@@ -476,6 +488,8 @@ export const Methodology: FC<{ canonical: string }> = ({ canonical }) => (
       right and we would like to know:{" "}
       <a href="https://github.com/egeria-corporation/grantcheck/issues">open an issue</a>.
     </p>
+
+    <HouseSponsor card={houseCardFor({ page: "methodology", path: "/methodology" })} />
 
     <Disclosure />
   </Page>

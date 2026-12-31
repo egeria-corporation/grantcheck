@@ -27,7 +27,7 @@ const ORG = {
   foundation: "15",
   organization_form: "1",
   exempt_status: "01",
-  tax_period: "202412",
+  tax_period: "202512",
   filing_req_cd: "01",
   ntee_cd: "W20",
   pub78_deductibility_code: "PC",
@@ -128,6 +128,7 @@ describe("GA4 stays off non-HTML responses", () => {
       "/llms.txt",
       "/sitemap.xml",
       "/sitemap-static.xml",
+      "/badge/27-1067272.svg",
     ]) {
       const res = await get(path);
       expect(res.status, path).toBe(200);
@@ -158,6 +159,7 @@ describe("privacy and related copy", () => {
     expect(html).toContain("Google Analytics 4");
     expect(html).toContain(GA_MEASUREMENT_ID);
     expect(html).toContain("aggregate traffic and usage analytics");
+    expect(html).toContain("placement-click");
     expect(html).toContain("Reading a report needs no account");
     expect(html).toContain("do not store a record of which");
     expect(html).toContain("only to send sign-in");

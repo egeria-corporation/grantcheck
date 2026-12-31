@@ -18,6 +18,7 @@ Open to everyone, no account, fully crawlable:
   null unless enrichment ran; a `handoff` object points at the OpenGrants MCP server and
   `hello@agents.opengrants.io` for the question this report does not answer.
 - `/checks/:id`, `/methodology`, `/data`, `/privacy`, `/llms.txt`
+- `/badge/:ein.svg` — a small READY-only readiness badge. `noindex`, omitted from sitemaps.
 - `/sitemap.xml` — a sitemap index over `/sitemap-static.xml` and the occupied
   `/sitemap-N.xml` pages, paginated at 50,000 rowids and generated from D1 on request.
   Empty child sitemaps are omitted, and only BMF-active organizations with a name are
@@ -123,7 +124,20 @@ mock, so constraints, joins and scoping are exercised for real.
    Cloudflare Email Routing only receives mail, so it cannot be used for this. Any provider
    works — `src/mailer.ts` is a two-method interface and Resend is one `fetch`.
 
-4. **Deploy.**
+4. **Opportunity preview (optional).** READY EIN pages can show three live open
+   opportunities for the organization's state. The Worker calls
+   `GET https://ops.opengrants.io/functions/v1/grants-api` with a Bearer key. Set the
+   secret; do not commit it:
+
+   ```bash
+   npx wrangler secret put OPENGRANTS_API_KEY
+   ```
+
+   Without the key, or on timeout, error, or an empty result, the strip is omitted and
+   the readiness report still renders. Results are cached by state and NTEE sector for
+   12 hours.
+
+5. **Deploy.**
 
    ```bash
    pnpm run deploy

@@ -35,6 +35,8 @@ export type Bindings = {
   DB: D1Database;
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
+  /** OpenGrants REST key for the READY-page opportunity preview. Optional; missing hides the strip. */
+  OPENGRANTS_API_KEY?: string;
 };
 
 type Vars = { account: Account };
