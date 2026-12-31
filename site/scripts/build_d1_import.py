@@ -16,7 +16,10 @@ Three constraints from D1 shape the output:
   * a single post-load file that recreates indexes, deletes stale rows, rebuilds FTS, and
     writes `dataset_vintage` exceeds D1's storage timeout and rolls the commit point back.
     Those steps are emitted as separate files so each execution finishes, and so
-    `dataset_vintage` is written only after the rest has succeeded.
+    `dataset_vintage` is written only after the rest has succeeded;
+  * stale-row deletion keys off `organization.vintage`. A same-vintage rebuild would
+    otherwise leave rows the previous load already stamped, so the refresh clears
+    `vintage` before rewriting the table.
 
 Usage:
     python build_d1_import.py [--shards N] [--out DIR]
@@ -100,6 +103,26 @@ def write_post_load_sql(out: Path, manifest: dict) -> list[Path]:
         pre, "DROP INDEX IF EXISTS idx_org_state_name;\nDROP INDEX IF EXISTS idx_org_name;\n"
     )
     written.append(pre)
+
+    # Prune deletes rows whose vintage is not the vintage being loaded. A previous load of
+    # this same vintage already stamped every surviving row, so organizations the IRS has
+    # since dropped would keep that stamp and survive. Clear the stamp first; the load
+    # rewrites the rows that are still in the index, and prune then removes the rest.
+    for batch, lo in enumerate(range(0, 100, PREFIXES_PER_POST_FILE)):
+        statements = []
+        for prefix in range(lo, min(lo + PREFIXES_PER_POST_FILE, 100)):
+            start, end = _prefix_bounds(prefix)
+            statements.append(
+                f"UPDATE organization SET vintage = NULL WHERE ein >= '{start}' AND ein < '{end}';"
+            )
+        path = out / f"005-reset-vintage-{batch:02d}.sql"
+        _write_sql(
+            path,
+            "-- Clear vintage stamps so a same-vintage rebuild can drop rows it does not rewrite.\n"
+            + "\n".join(statements)
+            + "\n",
+        )
+        written.append(path)
 
     index_state = out / "900-index-state-name.sql"
     _write_sql(
