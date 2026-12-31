@@ -74,9 +74,15 @@ def _write_sql(path: Path, body: str) -> None:
 
 
 def _prefix_bounds(lo: int) -> tuple[str, str]:
-    """Inclusive-exclusive EIN bounds for a two-digit prefix, as 9-digit strings."""
+    """Inclusive-exclusive EIN bounds for a two-digit prefix, as 9-digit strings.
+
+    Prefix 99 cannot end at ``1000000000``. SQLite compares EINs as text, and every
+    9-digit EIN from ``200000000`` upward is greater than that 10-digit sentinel, so
+    ``ein < '1000000000'`` matches no organization whose EIN starts with 99. ``':'`` is
+    the character after ``'9'``, so ``ein < '99:'`` covers ``990000000`` through ``999999999``.
+    """
     start = f"{lo:02d}0000000"
-    end = f"{lo + 1:02d}0000000" if lo < 99 else "1000000000"
+    end = f"{lo + 1:02d}0000000" if lo < 99 else "99:"
     return start, end
 
 

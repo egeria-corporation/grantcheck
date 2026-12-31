@@ -209,20 +209,26 @@ def verify(manifest: dict, *, remote: bool) -> None:
         )
 
     org = execute_sql(
-        "SELECT COUNT(*) AS n, COUNT(DISTINCT vintage) AS vintages, "
+        "SELECT COUNT(*) AS n, "
+        "SUM(CASE WHEN vintage IS NULL THEN 1 ELSE 0 END) AS null_v, "
+        "COUNT(DISTINCT vintage) AS vintages, "
         "MIN(vintage) AS min_v, MAX(vintage) AS max_v FROM organization",
         remote=remote,
     )[0]
     expected_rows = sum(int(shard["rows"]) for shard in manifest["shards"])
+    # COUNT(DISTINCT), MIN, and MAX ignore NULL, so a leftover unstamped row would
+    # otherwise look like a uniform vintage.
     vintage_ok = (
-        org["vintages"] == 1
+        int(org["null_v"] or 0) == 0
+        and org["vintages"] == 1
         and org["min_v"] == manifest["vintage"]
         and org["max_v"] == manifest["vintage"]
     )
     if not vintage_ok:
         raise SystemExit(
             f"organization.vintage is {org['min_v']}..{org['max_v']} "
-            f"({org['vintages']} distinct); expected all rows at {manifest['vintage']}"
+            f"({org['vintages']} distinct, {org['null_v']} null); "
+            f"expected all rows at {manifest['vintage']}"
         )
     if int(org["n"]) != expected_rows:
         raise SystemExit(
