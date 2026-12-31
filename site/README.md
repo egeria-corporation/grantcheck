@@ -103,9 +103,11 @@ mock, so constraints, joins and scoping are exercised for real.
    uv run python site/scripts/apply_d1_import.py --dir /tmp/d1load --remote
    ```
 
-   The apply script retries transient Wrangler/D1 errors, writes `dataset_vintage` last,
-   and fails unless those dates match the published manifest. Do not treat a green ingest
-   run as success unless that verification step passed.
+   The apply script clears `organization.vintage`, retries transient Wrangler/D1 errors,
+   writes `dataset_vintage` last, and fails unless those dates and the organization count
+   match the published manifest. Clearing the stamp first is what lets a same-vintage
+   rebuild drop organizations the IRS has removed. Do not treat a green ingest run as
+   success unless that verification step passed.
 
 2. **Custom domain.** `check.opengrants.io` is declared in `wrangler.jsonc` and must also be
    bound in the Cloudflare dashboard.

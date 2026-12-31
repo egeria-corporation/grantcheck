@@ -55,10 +55,12 @@ def test_post_load_sql_is_split_and_vintage_is_last(tmp_path: Path) -> None:
     assert "999-post.sql" not in names
     assert not (tmp_path / "999-post.sql").exists()
     assert names[0] == "000-pre.sql"
+    assert names[1] == "005-reset-vintage-00.sql"
     assert names[-1] == "999-vintage.sql"
     assert "900-index-state-name.sql" in names
     assert "901-index-name.sql" in names
     assert "920-fts-clear.sql" in names
+    assert any(name.startswith("005-reset-vintage-") for name in names)
     assert any(name.startswith("910-prune-") for name in names)
     assert any(name.startswith("930-fts-") for name in names)
 
@@ -70,6 +72,7 @@ def test_post_load_sql_is_split_and_vintage_is_last(tmp_path: Path) -> None:
     assert "organization_fts" not in vintage_sql
 
     combined = "\n".join(path.read_text() for path in written)
+    assert combined.index("UPDATE organization SET vintage = NULL") < combined.index("CREATE INDEX")
     assert combined.index("CREATE INDEX") < combined.index("DELETE FROM organization")
     assert combined.index("DELETE FROM organization") < combined.index("delete-all")
     assert combined.index("delete-all") < combined.index("INSERT OR REPLACE INTO dataset_vintage")
@@ -83,12 +86,15 @@ def test_legacy_combined_post_file_is_removed(tmp_path: Path) -> None:
 
 def test_prune_and_fts_cover_every_ein_prefix(tmp_path: Path) -> None:
     build.write_post_load_sql(tmp_path, MANIFEST)
+    reset = "\n".join(p.read_text() for p in sorted(tmp_path.glob("005-reset-vintage-*.sql")))
     prune = "\n".join(p.read_text() for p in sorted(tmp_path.glob("910-prune-*.sql")))
     fts = "\n".join(p.read_text() for p in sorted(tmp_path.glob("930-fts-*.sql")))
     for prefix in range(100):
         start = f"{prefix:02d}0000000"
+        assert start in reset
         assert start in prune
         assert start in fts
+    assert "UPDATE organization SET vintage = NULL" in reset
     assert "vintage IS NOT '2026-12'" in prune
 
 
@@ -98,9 +104,19 @@ def test_load_files_orders_commit_point_last(tmp_path: Path) -> None:
     files = apply.load_files(tmp_path)
     names = [path.name for path in files]
     assert names[0] == "000-pre.sql"
-    assert names[1] == "part-001.sql"
+    assert names[1] == "005-reset-vintage-00.sql"
+    assert names.index("005-reset-vintage-09.sql") < names.index("part-001.sql")
     assert names[-1] == "999-vintage.sql"
     assert names.index("920-fts-clear.sql") < names.index("930-fts-00.sql")
+
+
+def test_load_files_requires_vintage_reset(tmp_path: Path) -> None:
+    build.write_post_load_sql(tmp_path, MANIFEST)
+    (tmp_path / "part-001.sql").write_text("SELECT 1;\n")
+    for path in tmp_path.glob("005-reset-vintage-*.sql"):
+        path.unlink()
+    with pytest.raises(SystemExit, match=r"005-reset-vintage"):
+        apply.load_files(tmp_path)
 
 
 def test_load_files_rejects_legacy_combined_post(tmp_path: Path) -> None:

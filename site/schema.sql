@@ -42,10 +42,10 @@ CREATE TABLE IF NOT EXISTS organization (
   sam_purpose              TEXT,
   sam_match_confidence     REAL,
   sam_match_method         TEXT,
-  -- Which published index vintage last wrote this row. The monthly refresh stamps every
-  -- row it writes and then deletes whatever it did not touch, which is how organizations
-  -- the IRS has dropped stop being reported on. Without it a removed organization would
-  -- linger in D1 forever, and the site would answer for a record the CLI no longer has.
+  -- Which published index vintage last wrote this row. The monthly refresh clears every
+  -- stamp, rewrites the rows still in the published index, and then deletes whatever it
+  -- did not touch. Clearing first matters on a same-vintage rebuild: otherwise a row the
+  -- previous load already stamped would survive even after the IRS dropped it.
   vintage                  TEXT
 );
 

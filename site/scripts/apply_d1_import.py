@@ -159,6 +159,7 @@ def apply_fts(clear: Path, slices: list[Path], *, remote: bool) -> None:
 def load_files(directory: Path) -> list[Path]:
     pre = directory / "000-pre.sql"
     vintage = directory / "999-vintage.sql"
+    resets = sorted(directory.glob("005-reset-vintage-*.sql"))
     parts = sorted(directory.glob("part-*.sql"))
     post = sorted(
         p for p in directory.glob("*.sql") if p.name[:3].isdigit() and 900 <= int(p.name[:3]) <= 998
@@ -166,6 +167,11 @@ def load_files(directory: Path) -> list[Path]:
     missing = [p.name for p in (pre, vintage) if not p.exists()]
     if missing:
         raise SystemExit(f"import directory {directory} is missing {', '.join(missing)}")
+    if not resets:
+        raise SystemExit(
+            f"import directory {directory} is missing 005-reset-vintage-*.sql; "
+            "rebuild the import so a same-vintage refresh can drop rows it does not rewrite"
+        )
     if not parts:
         raise SystemExit(f"import directory {directory} has no part-*.sql files")
     if (directory / "999-post.sql").exists():
@@ -173,7 +179,7 @@ def load_files(directory: Path) -> list[Path]:
             "found legacy 999-post.sql; rebuild the import with the current "
             "build_d1_import.py so post-load work is split"
         )
-    return [pre, *parts, *post, vintage]
+    return [pre, *resets, *parts, *post, vintage]
 
 
 def fetch_manifest() -> dict:

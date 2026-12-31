@@ -14,6 +14,10 @@ All notable changes to `grantcheck` are documented here. This project follows [S
   roster-change emails add one factual next-step line.
 
 ### Fixed
+- A same-vintage D1 refresh now clears `organization.vintage` before rewriting rows.
+  Prune previously kept organizations the IRS had dropped whenever those rows were
+  already stamped with the vintage being loaded, so verification failed on a row-count
+  mismatch after an otherwise complete December catch-up.
 - The monthly ingest installs the pinned Wrangler with pnpm 10.33.4 and approved
   `allowBuilds` for workerd, esbuild, and biome. An unpinned Corepack pnpm 12 install
   failed on leftover `allowBuilds` placeholders before the D1 refresh could run.
