@@ -14,6 +14,9 @@ All notable changes to `grantcheck` are documented here. This project follows [S
   roster-change emails add one factual next-step line.
 
 ### Fixed
+- The monthly ingest installs the pinned Wrangler with pnpm 10.33.4 and approved
+  `allowBuilds` for workerd, esbuild, and biome. An unpinned Corepack pnpm 12 install
+  failed on leftover `allowBuilds` placeholders before the D1 refresh could run.
 - The monthly ingest no longer reports success when the hosted D1 database fails to
   catch up with the published R2 index. Post-load work is split so index rebuilds, stale
   row deletion, FTS rebuild, and the `dataset_vintage` commit cannot time out as one

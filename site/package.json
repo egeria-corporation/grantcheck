@@ -2,6 +2,7 @@
   "name": "check-opengrants-io",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@10.33.4",
   "type": "module",
   "description": "Hosted companion to grantcheck: a permanent, citable federal grant readiness page per EIN.",
   "scripts": {

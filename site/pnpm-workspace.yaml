@@ -1,22 +1,21 @@
-allowBuilds:
-  '@biomejs/biome': set this to true or false
-  esbuild: set this to true or false
-  workerd: set this to true or false
-# pnpm 10+ refuses to run a dependency's install scripts unless it is listed here, and pnpm
-# 11 treats the refusal as a hard error — so `pnpm install` fails, and with it every script
-# that triggers an install check, including `pnpm run deploy`.
+# pnpm 10+ refuses to run a dependency's install scripts unless they are approved, and
+# pnpm 11+ treats that refusal as a hard error — so `pnpm install` fails, and with it
+# every script that triggers an install check, including `pnpm run deploy`.
 #
 # These three genuinely need their build scripts:
 #   workerd  — the Workers runtime itself; wrangler cannot run or deploy without its binary
 #   esbuild  — bundles the Worker; ships a platform-specific binary
 #   biome    — the linter and formatter; same
 #
-# Declared here rather than approved per-machine with `pnpm approve-builds`, so that CI and
-# any new checkout work without anyone rediscovering this.
-#
-# This file lives here rather than in package.json's "pnpm" field: pnpm 11 no longer reads
-# that field and silently ignores it, which is a confusing way to spend twenty minutes.
+# `allowBuilds` is what pnpm 12 reads. The leftover placeholders from `pnpm approve-builds`
+# (`set this to true or false`) are not approval, so a Corepack install of current pnpm
+# fails with ERR_PNPM_IGNORED_BUILDS. `onlyBuiltDependencies` is kept for pnpm 10/11.
+allowBuilds:
+  "@biomejs/biome": true
+  esbuild: true
+  workerd: true
+
 onlyBuiltDependencies:
-  - '@biomejs/biome'
+  - "@biomejs/biome"
   - esbuild
   - workerd

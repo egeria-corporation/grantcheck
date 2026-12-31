@@ -241,6 +241,10 @@ jobs:
         working-directory: site
         run: |
           corepack enable
+          # Pin pnpm: an unpinned Corepack install pulled 12.31.0, which treats ignored
+          # dependency build scripts as a hard error and never reached Wrangler.
+          corepack prepare pnpm@10.33.4 --activate
+          pnpm --version
           pnpm install --frozen-lockfile
           pnpm exec wrangler --version
 
